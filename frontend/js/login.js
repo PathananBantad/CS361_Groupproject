@@ -53,8 +53,10 @@ if (togglePassword && passwordInput) {
 }
 
 // ฟังก์ชันนำทางไปยัง Dashboard อย่างปลอดภัย รองรับทั้ง URL ที่มี /html/ และไม่มี
+// หัวหน้าสาขาเริ่มที่หน้าพิจารณาเอกสาร (งานหลักของ role นี้) ส่วน role อื่นเริ่มที่ Dashboard
 function navigateToDashboard() {
-    const page = "dashboard.html";
+    const role = (localStorage.getItem("docuflow_role") || "").toLowerCase().trim();
+    const page = role === "branch_head" ? "head-reviews.html" : "dashboard.html";
     const target = window.location.pathname.startsWith("/html/") ? page : `/html/${page}`;
     window.location.href = target;
 }

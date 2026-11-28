@@ -49,6 +49,25 @@
             return;
         }
 
+        // หัวหน้าสาขา: หน้าพิจารณาเอกสารเป็นหน้าแรก (โลโก้ + เมนูแรก) และ Dashboard เป็น "ทะเบียนเอกสาร"
+        if (savedRole === "branch_head") {
+            document.querySelectorAll("a.brand").forEach(link => { link.href = "head-reviews.html"; });
+            const nav = document.querySelector(".nav-links");
+            if (nav) {
+                let reviewLink = nav.querySelector('a[href="head-reviews.html"]');
+                if (!reviewLink) {
+                    reviewLink = document.createElement("a");
+                    reviewLink.href = "head-reviews.html";
+                    reviewLink.textContent = "พิจารณาเอกสาร";
+                }
+                reviewLink.hidden = false;
+                nav.prepend(reviewLink);
+                nav.querySelectorAll('a[href="dashboard.html"]').forEach(link => {
+                    link.textContent = "ทะเบียนเอกสาร";
+                });
+            }
+        }
+
         const roleLabel = ROLE_LABELS[savedRole] || savedRole || "ไม่ระบุบทบาท";
 
         // Update profile button display
