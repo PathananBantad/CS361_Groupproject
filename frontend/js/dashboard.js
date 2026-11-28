@@ -784,7 +784,7 @@ function initializeDashboard() {
     if (["branch_head", "admin"].includes(savedRole)) {
         document.getElementById("headReviewNav").hidden = false;
     }
-    if (savedRole === "branch_head") void loadHeadPendingCount();
+    if (["branch_head", "admin"].includes(savedRole)) void loadHeadPendingCount();
     document.getElementById("inboxSortControl").hidden = !["faculty_staff", "responsible_person"].includes(savedRole);
     currentUsername = savedUser || "-";
 

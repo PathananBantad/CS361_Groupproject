@@ -21,7 +21,20 @@ copyAssigneeButton.addEventListener("click", () => {
 });
 registerForm.addEventListener("reset", () => {
     copyAssigneeButton.disabled = true;
+    setTimeout(syncOfficialState);
 });
+
+// #79 หนังสือราชการ: ไม่ระบุผู้รับมอบหมายตอนลงทะเบียน (หัวหน้าสาขาเป็นผู้เลือก)
+const officialInput = document.getElementById("isOfficial");
+const assigneeField = document.getElementById("assigneeField");
+function syncOfficialState() {
+    const official = officialInput.checked;
+    assigneeField.hidden = official;
+    assigneeInput.required = !official;
+    assigneeInput.disabled = official;
+    copyAssigneeButton.disabled = official || !assigneeInput.value.trim();
+}
+officialInput.addEventListener("change", syncOfficialState);
 
 // รายการนามสกุลไฟล์ที่ระบบรองรับ (PDF, DOCX, JPG/JPEG, PNG, XLSX, PPTX)
 const ALLOWED_EXTENSIONS = [
@@ -163,7 +176,7 @@ registerForm.addEventListener("submit", async (event) => {
     }
 
     const role = (localStorage.getItem("docuflow_role") || "").toLowerCase().trim();
-    if (role !== "document_officer") {
+    if (!["document_officer", "admin"].includes(role)) {
         window.location.replace(role ? "dashboard.html" : "login.html");
         return;
     }
@@ -207,7 +220,7 @@ registerForm.addEventListener("submit", async (event) => {
         !senderDept ||
         !senderName ||
         !senderContact ||
-        !assigneeName ||
+        (!assigneeName && !officialInput.checked) ||
         !recipient ||
         !sendDate ||
         !receiveDate
@@ -238,7 +251,7 @@ registerForm.addEventListener("submit", async (event) => {
             deadline: deadline || null,
             remarks: remarks || null,
             receiving_channel: receiveChannel,
-            assignee_name: assigneeName
+            ...(officialInput.checked ? { is_official: true } : { assignee_name: assigneeName })
         };
 
         const token = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
@@ -344,7 +357,7 @@ registerForm.addEventListener("submit", async (event) => {
             }
         }
 
-        alert(`✓ ลงทะเบียนเอกสารสำเร็จ!\n\nเลขอ้างอิงระบบ: ${docData.reference_no}\nประเภทเอกสาร: ${docData.document_type}\nไฟล์แนบ: ${file ? file.name : '-'}`);
+        alert(`✓ ลงทะเบียนเอกสารสำเร็จ!\n\nเลขอ้างอิงระบบ: ${docData.reference_no}\nประเภทเอกสาร: ${docData.document_type}\nไฟล์แนบ: ${file ? file.name : '-'}${docData.review_state === "PENDING" ? "\n\nส่งให้หัวหน้าสาขาพิจารณาแล้ว" : ""}`);
 
         // Reset แบบฟอร์ม
         registerForm.reset();

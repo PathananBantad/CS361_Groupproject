@@ -38,7 +38,7 @@
             }
         }
 
-        const canRegister = savedRole === "document_officer";
+        const canRegister = ["document_officer", "admin"].includes(savedRole);
         document.querySelectorAll('a[href="register.html"]').forEach(link => {
             link.hidden = !canRegister;
         });

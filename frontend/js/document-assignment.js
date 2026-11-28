@@ -82,6 +82,80 @@
         return { name: "ยังไม่มีการมอบหมาย", isCreator: false };
     }
 
+    // #79 สรุปขั้นหัวหน้าสาขาของหนังสือราชการ (คำสั่งการ / เหตุผลส่งกลับล่าสุด)
+    const REVIEW_STATE_LABELS = {
+        PENDING: "รอหัวหน้าสาขาพิจารณา",
+        RETURNED: "หัวหน้าสาขาส่งกลับ",
+        DIRECTED: "หัวหน้าสาขาสั่งการแล้ว รอสารบรรณแจกจ่าย",
+        DONE: "แจกจ่ายตามคำสั่งการแล้ว"
+    };
+
+    function isOfficialDoc(doc) {
+        return Number(doc?.is_official || 0) === 1 || doc?.is_official === true;
+    }
+
+    function headReviewSummary(doc) {
+        const review = doc.head_review;
+        const rows = [["หนังสือราชการ", REVIEW_STATE_LABELS[doc.review_state] || doc.review_state || "-"]];
+        if (review?.decision === "DIRECTED") {
+            rows.push(["ผู้รับตามคำสั่งการ", review.assignee_name || "ผู้ใช้ #" + review.assignee_id]);
+            if (review.note) rows.push(["หมายเหตุจากหัวหน้าสาขา", review.note]);
+        } else if (review?.decision === "RETURNED") {
+            rows.push(["เหตุผลที่ส่งกลับ", review.reason]);
+        }
+        if (review?.head_name) rows.push(["พิจารณาโดย", review.head_name]);
+        return rows.map(([label, value]) =>
+            '<div class="meta-item"><span class="meta-label">' + esc(label) +
+            '</span><span class="meta-value">' + esc(value) + "</span></div>"
+        ).join("");
+    }
+
+    function mountResubmit(doc, actionHost, opts) {
+        actionHost.innerHTML = `
+            <section class="assignment-action-panel">
+                <h4>ส่งให้หัวหน้าสาขาพิจารณาใหม่</h4>
+                <form>
+                    <label>แก้ไขอะไรบ้าง <input name="note" type="text" required maxlength="2000"
+                        placeholder="เช่น แนบเอกสารประกอบเพิ่มแล้ว"></label>
+                    <button type="submit">ส่งใหม่</button>
+                </form>
+                <p data-assignment-message role="status" aria-live="polite"></p>
+            </section>
+        `;
+        const form = actionHost.querySelector("form");
+        const submit = form.querySelector("button");
+        const message = actionHost.querySelector("[data-assignment-message]");
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            const note = form.elements.note.value.trim();
+            if (submit.disabled) return;
+            if (!note) {
+                message.textContent = "กรุณาระบุว่าแก้ไขอะไรก่อนส่งใหม่";
+                return;
+            }
+            submit.disabled = true;
+            message.textContent = "กำลังส่งให้หัวหน้าสาขา…";
+            try {
+                const response = await window.apiFetch(
+                    `${apiBase()}/documents/${encodeURIComponent(doc.id)}/resubmit`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ note })
+                    });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if ((response.status === 401 || response.status === 403) && form.isConnected) opts.onDenied();
+                    throw new Error(data.error || "ส่งใหม่ไม่สำเร็จ");
+                }
+                message.textContent = "ส่งให้หัวหน้าสาขาพิจารณาใหม่แล้ว";
+                await opts.onDone("ส่งให้หัวหน้าสาขาพิจารณาใหม่แล้ว");
+            } catch (error) {
+                message.textContent = error.message;
+                submit.disabled = false;
+            }
+        });
+    }
+
     async function mount(doc, opts) {
         const section = ensureSection();
         if (!section || !doc) return;
@@ -96,10 +170,29 @@
             (info.isCreator ? ' <small style="font-size:12px;font-weight:normal;color:#6b7280;">(ผู้เพิ่มเอกสาร)</small>' : '') +
             '</span></div>';
 
-        const { actionHost } = opts;
-        if (!actionHost || doc.permissions?.assign !== true) return;
+        const official = isOfficialDoc(doc) && doc.review_state != null;
+        if (official) section.insertAdjacentHTML("beforeend", headReviewSummary(doc));
 
-        const label = doc.assignee_id == null ? "มอบหมายเอกสาร" : "มอบหมายใหม่";
+        const { actionHost } = opts;
+        if (!actionHost) return;
+
+        // #79 หนังสือราชการ: แจกจ่ายได้เฉพาะหลังหัวหน้าสั่งการ และให้ผู้รับที่หัวหน้าเลือกเท่านั้น
+        if (official && doc.review_state === "PENDING") {
+            if (doc.permissions?.assign === true) {
+                actionHost.innerHTML = '<section class="assignment-action-panel"><h4>รอหัวหน้าสาขาพิจารณา</h4>' +
+                    "<p>หนังสือราชการต้องให้หัวหน้าสาขาสั่งการก่อน จึงจะแจกจ่ายได้</p></section>";
+            }
+            return;
+        }
+        if (official && doc.review_state === "RETURNED") {
+            if (doc.permissions?.resubmit === true) mountResubmit(doc, actionHost, opts);
+            return;
+        }
+        if (doc.permissions?.assign !== true) return;
+
+        const directedId = official && doc.review_state === "DIRECTED" && doc.head_review?.assignee_id != null
+            ? String(doc.head_review.assignee_id) : null;
+        const label = directedId ? "แจกจ่ายตามคำสั่งการ" : doc.assignee_id == null ? "มอบหมายเอกสาร" : "มอบหมายใหม่";
         actionHost.innerHTML = `
             <section class="assignment-action-panel">
                 <h4>${label}</h4>
@@ -130,6 +223,7 @@
 
             const recipients = new Map();
             for (const user of result.data || []) {
+                if (directedId && String(user.id) !== directedId) continue;
                 if (allowedRoles.includes(user.role) && String(user.id) !== String(doc.assignee_id)) {
                     recipients.set(String(user.id), user.full_name || user.username);
                 }
@@ -137,6 +231,11 @@
             select.replaceChildren(new Option(recipients.size ? "เลือกผู้รับมอบหมาย" : "ไม่มีผู้รับมอบหมายที่เลือกได้", ""));
             for (const [id, name] of recipients) select.add(new Option(name, id));
             select.disabled = !recipients.size;
+            if (directedId && recipients.has(directedId)) {
+                // เลือกผู้รับตามคำสั่งการให้อัตโนมัติ (มีตัวเลือกเดียว)
+                select.value = directedId;
+                submit.disabled = false;
+            }
             select.addEventListener("change", () => { submit.disabled = !recipients.has(select.value); });
 
             form.addEventListener("submit", async event => {
@@ -161,8 +260,9 @@
                         if ((response.status === 401 || response.status === 403) && form.isConnected) opts.onDenied();
                         throw new Error(data.error || "บันทึกการมอบหมายไม่สำเร็จ");
                     }
-                    message.textContent = "บันทึกการมอบหมายสำเร็จ";
-                    await opts.onDone();
+                    const doneText = directedId ? "แจกจ่ายตามคำสั่งการสำเร็จ" : "บันทึกการมอบหมายสำเร็จ";
+                    message.textContent = doneText;
+                    await opts.onDone(doneText);
                 } catch (error) {
                     message.textContent = error.message;
                     select.disabled = false;

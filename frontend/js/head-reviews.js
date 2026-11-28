@@ -17,7 +17,7 @@
         { id: 3, reference_no: "DEMO-003", subject: "แจ้งผลการดำเนินงาน", review_state: "DIRECTED", head_review: { decision: "DIRECTED", note: "แจ้งผู้รับผิดชอบเพื่อดำเนินการต่อ" } }
     ];
     const role = localStorage.getItem("docuflow_role");
-    const canSubmit = demo || role === "branch_head";
+    const canSubmit = demo || ["branch_head", "admin"].includes(role);
     const reviewedStates = ["RETURNED", "DIRECTED", "DONE"];
     let filter = "pending";
     let loadRequest = 0;

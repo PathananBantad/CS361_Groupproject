@@ -202,8 +202,17 @@
                         required>
                 </div>
 
-                <!-- ผู้รับมอบหมาย (Assignee - ส่งตรงไปยัง Role อาจารย์) -->
+                <!-- #79 หนังสือราชการ: ส่งหัวหน้าสาขาพิจารณาก่อน ยังไม่มอบหมายใคร -->
                 <div class="field">
+                    <label class="official-toggle" for="isOfficial">
+                        <input id="isOfficial" name="isOfficial" type="checkbox" aria-describedby="isOfficialHint">
+                        เป็นหนังสือราชการ (ส่งหัวหน้าสาขาพิจารณาก่อน)
+                    </label>
+                    <small id="isOfficialHint" class="field-desc">หัวหน้าสาขาจะเลือกผู้รับ 1 คน หรือส่งกลับพร้อมเหตุผล จากนั้นสารบรรณจึงแจกจ่าย</small>
+                </div>
+
+                <!-- ผู้รับมอบหมาย (Assignee - ส่งตรงไปยัง Role อาจารย์) -->
+                <div class="field" id="assigneeField">
                     <label for="assigneeName">ส่งมอบหมายให้ <span aria-hidden="true">*</span></label>
                     <input id="assigneeName" name="assigneeName" type="text" required maxlength="150"
                         list="testAssigneeEmails" placeholder="พิมพ์อีเมล ชื่อเต็ม หรือชื่อผู้ใช้..." autocomplete="off"

@@ -42,7 +42,7 @@
 | `faculty_staff` | `Staff/Instructor` | Inbox, Share Link |
 | `responsible_person` | `ResponsiblePerson` | Inbox, Share Link |
 | `executive` | `Executive` | อ่านอย่างเดียว |
-| `branch_head` 🔜 | `BranchHead` | #79 (มีแถวใน `roles` แล้ว แต่ยังต้องเพิ่มใน `ROLES` และ `COGNITO_GROUP_BY_ROLE` ของ `documentAuthorization.js`) |
+| `branch_head` | `BranchHead` | #79 อ่านหนังสือราชการได้ทุกฉบับ (`is_official = 1`) และเห็นเอกสารทั่วไปเฉพาะที่ตัวเองเป็นผู้รับ ลำดับ Role หลัก: `admin` > `executive` > `document_officer` > `branch_head` > `responsible_person` > `faculty_staff` |
 
 ---
 
@@ -126,7 +126,7 @@ Response `200`:
 
 ---
 
-## #77 Inbox ✅ (ยกเว้น `head_review` ซึ่งรอ #79)
+## #77 Inbox ✅
 
 ทำแล้วใน `backend/server.js` + `backend/inboxPriority.js` (`parseInboxQuery`, `inboxFields`) test: `backend/test/inboxApi.test.js`
 
@@ -155,7 +155,7 @@ Envelope เดิม: `{ "data": [...], "total": <จำนวน> }` แต่
 | `is_overdue` | boolean | `isOverdue(deadline)` เป็นป้ายเท่านั้น ไม่มีผลต่อลำดับ |
 | `is_official` | boolean | จาก #79 (ส่งมาด้วยเพื่อใช้แสดงป้าย) |
 | `review_state` | `null` \| `"PENDING"` \| `"DIRECTED"` \| `"RETURNED"` \| `"DONE"` | จาก #79 |
-| `head_review` 🔜 | object \| `null` | คำสั่งการล่าสุดของหัวหน้าสาขา (ดู #79) frontend อ่าน `head_review.note` อยู่แล้ว **ยังไม่ส่ง** จะเพิ่มพร้อม #79 |
+| `head_review` | object \| `null` | คำสั่งการล่าสุดของหัวหน้าสาขา (ดู [`head_review` object](#head_review-object-ใช้ร่วมใน-list--detail--head-queue)) frontend อ่าน `head_review.note` |
 
 ตัวอย่างแถว (เฉพาะ field ใหม่ที่ต่อจาก field เดิม):
 ```json
@@ -181,7 +181,7 @@ Envelope เดิม: `{ "data": [...], "total": <จำนวน> }` แต่
 
 - เพิ่ม field เดียวกับตารางข้างบน (`is_pinned`, `is_new`, `action_group`, `priority_level`, `is_overdue`, `is_official`, `review_state`, `head_review`)
 - **Side effect:** ถ้าผู้ดูเป็นผู้รับปัจจุบัน ให้ตั้ง `seen_at = CURRENT_TIMESTAMP` ในแถวมอบหมายล่าสุดที่ส่งถึงผู้ดูซึ่งยังเป็น `NULL` (ตั้งครั้งเดียว ไม่เขียนทับ) ใน response ให้ส่ง `is_new` เป็นค่า**ก่อน**อัปเดต
-- `permissions` เพิ่ม `pin: true` เมื่ออ่านเอกสารได้
+- `permissions` เพิ่ม `pin: true` เมื่ออ่านเอกสารได้ และ (#79) `head_review` = ผู้ดูสั่งการ/ส่งกลับได้ตอนนี้ (`branch_head` + `PENDING`), `resubmit` = ผู้ดูส่งใหม่ได้ตอนนี้ (`document_officer`/`admin` + `RETURNED`)
 
 ### PUT / DELETE `/api/documents/:id/pin`
 
@@ -196,7 +196,9 @@ Error: `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`
 
 ---
 
-## #79 หัวหน้าสาขา (หนังสือราชการ) 🔜
+## #79 หัวหน้าสาขา (หนังสือราชการ) ✅
+
+ทำแล้วใน `backend/headReview.js` (route ใหม่ + กติกาแจกจ่าย) และ `backend/server.js` (`POST /api/documents`, `/assign`, `/forward`, list/detail) test: `backend/test/headReviewApi.test.js` (integration กับ MySQL จริง ตั้งค่าแบบเดียวกับ `migrationV7.test.js`)
 
 ### Flow
 
@@ -207,11 +209,23 @@ Error: `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`
 ```
 - เอกสารที่ `is_official = false` มี `review_state = NULL` และทำงานแบบเดิมทุกอย่าง
 - ทุกครั้งที่หัวหน้าสั่งการหรือส่งกลับ ให้ INSERT แถวใน `document_head_reviews` (append-only) แล้วอัปเดต `documents.review_state`
-- Audit event ใหม่: `HEAD_REVIEW_DIRECT`, `HEAD_REVIEW_RETURN`, `HEAD_REVIEW_RESUBMIT`
+- ส่งกลับ/ส่งใหม่ใช้แถวเอกสารเดิม (`reference_no` เดิม) ประวัติทั้งหมดอยู่ใน `document_head_reviews` + Audit Trail ของเอกสารนั้น
+- ทุกการเปลี่ยนสถานะทำใน transaction เดียว ล็อกแถวเอกสาร (`SELECT ... FOR UPDATE`) และ `UPDATE ... WHERE review_state = <สถานะเดิม>` กดซ้ำหรือ 2 คนพร้อมกัน คนที่สองได้ `409` และไม่เกิดแถวซ้ำ
+- Audit event ใหม่ (`event_type`):
+
+| Event | เกิดเมื่อ | `details` |
+|---|---|---|
+| `HEAD_REVIEW_REQUESTED` | ลงทะเบียนด้วย `is_official = true` | `reference_no` |
+| `HEAD_DIRECTED` | หัวหน้าสั่งการ | `head_review_id`, `assignee_id`, `assignee_name`, `note` |
+| `HEAD_RETURNED` | หัวหน้าส่งกลับ | `head_review_id`, `reason` |
+| `RESUBMITTED` | สารบรรณส่งใหม่ | `note` (แก้อะไร), `returned_head_review_id`, `returned_reason` |
+| `DISTRIBUTED` | แจกจ่ายตามคำสั่งการสำเร็จ (บันทึกต่อจาก `ASSIGN`/`REASSIGN`/`FORWARD` ใน transaction เดียวกัน) | `head_review_id`, `assignee_id`, `action_type` |
 
 ### POST `/api/documents` (เพิ่ม field)
 
-Request เพิ่ม `"is_official": true` (optional ค่าเริ่มต้น `false`) ถ้าเป็น `true` จะได้ `review_state = "PENDING"` ทันที Response `201` เพิ่ม `is_official` และ `review_state`
+Request เพิ่ม `"is_official": true` (optional ค่าเริ่มต้น `false` รับ `1`/`0`, `"true"`/`"false"` ได้ด้วย) ถ้าเป็น `true` จะได้ `review_state = "PENDING"` ทันที, `assignee_id = null` และไม่สร้างแถวใน `document_assignments` (ไม่ใช้ fallback อาจารย์) Response `201` เพิ่ม `is_official` และ `review_state`
+
+Error เพิ่ม: `400 INVALID_IS_OFFICIAL` (ค่าไม่ใช่ boolean), `400 HEAD_REVIEW_REQUIRED` (หนังสือราชการที่ส่ง `assignee_id` / `assignee_name` มาด้วย หรือ `status` ไม่ใช่ `Received`) frontend ต้องไม่ส่งช่องผู้รับมอบหมายเมื่อเลือกหนังสือราชการ
 
 ### กติกา 409 ตอนแจกจ่าย
 
@@ -219,11 +233,16 @@ Request เพิ่ม `"is_official": true` (optional ค่าเริ่ม
 ```json
 { "error": "หนังสือราชการต้องผ่านการสั่งการของหัวหน้าสาขาก่อน", "code": "HEAD_REVIEW_REQUIRED", "review_state": "PENDING" }
 ```
-ตอน `DIRECTED` ต้อง assign ให้ `head_review.assignee_id` เท่านั้น ถ้าส่ง `assignee_id` คนอื่นได้ `409 HEAD_REVIEW_ASSIGNEE_MISMATCH` (frontend ควรเลือกผู้รับคนนี้ให้อัตโนมัติ) ถ้า assign สำเร็จให้เปลี่ยนเป็น `review_state = "DONE"` admin ไม่ได้รับการยกเว้นกติกานี้
+ตอน `DIRECTED` ต้อง assign ให้ `head_review.assignee_id` เท่านั้น ถ้าส่ง `assignee_id` คนอื่นได้ `409 HEAD_REVIEW_ASSIGNEE_MISMATCH` (frontend ควรเลือกผู้รับคนนี้ให้อัตโนมัติ) ถ้า assign สำเร็จให้เปลี่ยนเป็น `review_state = "DONE"` admin ไม่ได้รับการยกเว้นกติกานี้ (แต่ admin สั่งการเองผ่าน `POST /head-review` ได้)
+```json
+{ "error": "ต้องแจกจ่ายให้ผู้รับที่หัวหน้าสาขาสั่งการเท่านั้น", "code": "HEAD_REVIEW_ASSIGNEE_MISMATCH", "review_state": "DIRECTED", "directed_assignee_id": 2100100 }
+```
+- `/forward` ที่ส่งแค่ `receiver_name` (ไม่มี `new_assignee_id`) กับหนังสือราชการตอน `DIRECTED` ได้ `409 HEAD_REVIEW_ASSIGNEE_MISMATCH`
+- หลัง `DONE` แล้วเอกสารทำงานแบบเดิม (ผู้รับส่งต่อ / สารบรรณมอบหมายใหม่ได้ตามกติกาเดิม)
 
 ### GET `/api/head/reviews`
 
-สิทธิ์: `branch_head`, `admin` · Query: `state=PENDING` (ค่าเริ่มต้น) \| `RETURNED` \| `DIRECTED` \| `DONE`
+สิทธิ์: `branch_head`, `admin` · Query: `state=PENDING` (ค่าเริ่มต้น) \| `RETURNED` \| `DIRECTED` \| `DONE` (ไม่สนตัวพิมพ์ ค่าอื่นหรือส่งซ้ำได้ `400 INVALID_QUERY`)
 
 Response `200`:
 ```json
@@ -234,6 +253,7 @@ Response `200`:
       "reference_no": "DOC-20261122-0003",
       "subject": "ขออนุมัติจัดโครงการ",
       "document_type": "ขออนุมัติ",
+      "sender_name": "คณะวิทยาศาสตร์",
       "receive_date": "2026-11-22",
       "deadline": "2026-11-29",
       "review_state": "PENDING",
@@ -241,14 +261,15 @@ Response `200`:
       "head_review": null
     }
   ],
-  "total": 1
+  "total": 1,
+  "recipients": [{ "id": 2100100, "username": "prof@tu.ac.th", "full_name": "อ.ผู้รับ" }]
 }
 ```
-เรียงตาม `submitted_at` เก่าก่อน (`submitted_at` = เวลาที่เข้าสถานะ `PENDING` ล่าสุด)
+เรียงตาม `submitted_at` เก่าก่อน (`submitted_at` = เวลาที่เข้าสถานะ `PENDING` ล่าสุด) · `recipients` = ผู้ใช้ที่ active และรับมอบหมายได้ (`faculty_staff`, `responsible_person`) ใช้เติม dropdown ตอนสั่งการ (ชุดเดียวกับที่ `POST /head-review` ยอมรับเป็น `assignee_id`)
 
 ### POST `/api/documents/:id/head-review`
 
-สิทธิ์: `branch_head` · ต้องอยู่สถานะ `PENDING` (ถ้าไม่ใช่ได้ `409 INVALID_REVIEW_STATE`)
+สิทธิ์: `branch_head`, `admin` (admin มีสิทธิ์ทุกอย่าง สั่งการแทนได้) · ต้องอยู่สถานะ `PENDING` (ถ้าไม่ใช่ได้ `409 INVALID_REVIEW_STATE`)
 
 | decision | field ที่ต้องส่ง | ผล |
 |---|---|---|
@@ -269,27 +290,32 @@ Response `201`:
   "head_review": { "id": 12, "decision": "DIRECTED", "assignee_id": 2100100, "assignee_name": "อ.ผู้รับ", "note": "ดำเนินการให้ทันวันศุกร์", "reason": null, "head_name": "ผศ.ตัวอย่าง", "created_at": "2026-11-22T03:00:00.000Z" }
 }
 ```
-Error: `400 INVALID_DECISION` (decision ผิด / ไม่ส่ง `assignee_id` ตอน DIRECTED / ไม่ส่ง `reason` ตอน RETURNED), `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`, `409 INVALID_REVIEW_STATE`
+`assignee_id` ต้องเป็นผู้ใช้ที่ใช้งานอยู่และรับมอบหมายได้ (`faculty_staff` / `responsible_person` เหมือน `GET /api/assignees` ซึ่ง `branch_head` เรียกได้) `note` / `reason` ยาวไม่เกิน 2000 ตัวอักษร
+
+Error: `400 INVALID_DECISION` (decision ผิด / ไม่ส่ง `assignee_id` ตอน DIRECTED / ไม่ส่ง `reason` ตอน RETURNED), `400 INVALID_ASSIGNEE` (ผู้รับไม่มีอยู่ ถูกปิดใช้งาน หรือ role รับมอบหมายไม่ได้), `400 INVALID_NOTE` (`note` ไม่ใช่ข้อความหรือยาวเกิน), `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`, `409 INVALID_REVIEW_STATE` (รวมเอกสารทั่วไป และกดซ้ำ) body ของ 409 มี `review_state` ปัจจุบัน
 
 ### POST `/api/documents/:id/resubmit`
 
 สิทธิ์: `document_officer`, `admin` · ต้องอยู่สถานะ `RETURNED` (ถ้าไม่ใช่ได้ `409 INVALID_REVIEW_STATE`)
 
-Request: `{ "note": "แนบเอกสารเพิ่มแล้ว" }` (optional) · Response `200 { "document_id": 660070, "review_state": "PENDING" }`
+Request: `{ "note": "แนบเอกสารเพิ่มแล้ว" }` (**บังคับ** ไม่ว่าง ไม่เกิน 2000 ตัวอักษร = แก้อะไรไปบ้าง บันทึกใน Audit `RESUBMITTED`) · Response `200 { "document_id": 660070, "reference_no": "DOC-20261122-0003", "review_state": "PENDING" }` (`reference_no` เดิม)
+
+Error: `400 INVALID_NOTE`, `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`, `409 INVALID_REVIEW_STATE`
 
 ### GET `/api/me/pending-counts`
 
 ใช้แสดงตัวเลขบนเมนู ทุก role ที่ login เรียกได้ key ที่ role นั้นไม่เกี่ยวข้องให้ส่งเป็น `0` (ห้ามละ key ออก)
 
 ```json
-{ "inbox_new": 3, "head_pending": 0, "returned": 1 }
+{ "inbox_new": 3, "head_pending": 0, "to_distribute": 2, "returned": 1 }
 ```
 
 | Key | นับอะไร |
 |---|---|
 | `inbox_new` | เอกสารที่ผู้ดูเป็นผู้รับปัจจุบันและ `is_new = true` |
-| `head_pending` | (`branch_head`) เอกสาร `review_state = "PENDING"` |
-| `returned` | (`document_officer`) เอกสาร `review_state = "RETURNED"` |
+| `head_pending` | (`branch_head`) เอกสาร `review_state = "PENDING"` (รอพิจารณา) |
+| `to_distribute` | (`document_officer`, `admin`) เอกสาร `review_state = "DIRECTED"` (หัวหน้าสั่งการแล้ว รอแจกจ่าย) |
+| `returned` | (`document_officer`, `admin`) เอกสาร `review_state = "RETURNED"` (ถูกส่งกลับ) |
 
 ### `head_review` object (ใช้ร่วมใน list / detail / head queue)
 
@@ -330,6 +356,7 @@ Request: `{ "note": "แนบเอกสารเพิ่มแล้ว" }` 
 
 | วันที่ | แก้อะไร | Issue/PR |
 |---|---|---|
+| 2026-11-24 | #79 ทำแล้ว: ชื่อ Audit event เปลี่ยนเป็นตาม Issue (`HEAD_REVIEW_REQUESTED`, `HEAD_DIRECTED`, `HEAD_RETURNED`, `RESUBMITTED`, `DISTRIBUTED`), `resubmit.note` เปลี่ยนเป็น**บังคับ**, เพิ่ม `to_distribute` ใน pending-counts, `reference_no` ใน response resubmit, `directed_assignee_id` ใน 409, error `INVALID_IS_OFFICIAL` / `INVALID_ASSIGNEE` / `INVALID_NOTE`, `permissions.head_review` / `permissions.resubmit`, `head_review` ส่งใน list/detail แล้ว, `branch_head` เรียก `GET /api/assignees` ได้ | #79 |
 | 2026-11-23 | #77 ทำแล้ว: `group` รับ `fyi`/ไม่สนตัวพิมพ์, `pinned=0`, query ซ้ำได้ 400 (เพิ่มอย่างเดียว ไม่เปลี่ยนชื่อ field) `head_review` ยังรอ #79 | #77 |
 | 2026-11-22 | `head_review` เพิ่ม `id`, `assignee_id`, `assignee_name` ให้รูปแบบเดียวกันทุก endpoint และบังคับให้แจกจ่ายให้ผู้รับที่หัวหน้าสั่งการ (CodeRabbit) | #76 |
 | 2026-11-22 | ฉบับแรก: #75 ตามที่ทำแล้วใน PR #98, #77/#79 กำหนดตามชื่อ field ที่ frontend ใช้อยู่ใน `dashboard.js` / `inbox.js`, #91 ตามโค้ดเดิม | #76 |

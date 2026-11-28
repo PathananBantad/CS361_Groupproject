@@ -1071,15 +1071,18 @@
         window.DocuFlowShareLinks?.mount(document.getElementById("documentShareLinks"), doc);
         const forwardHost = document.getElementById("forwardSectionContainer");
         forwardHost?.replaceChildren();
+        const officialGate = Boolean(Number(doc.is_official || 0)) &&
+            ["PENDING", "RETURNED", "DIRECTED"].includes(doc.review_state);
         if (window.DocuFlowAssignment) {
             window.DocuFlowAssignment.mount(doc, {
-                actionHost: permissions.forward === true ? null : forwardHost,
+                // #79 หนังสือราชการที่ยังไม่แจกจ่าย: ใช้แผงขั้นหัวหน้าสาขาแทนฟอร์มส่งต่อ
+                actionHost: permissions.forward === true && !officialGate ? null : forwardHost,
                 onDenied: () => { if (currentActiveDoc === doc) disableWorkflowActions(); },
-                onDone: async () => {
+                onDone: async (successMessage = "บันทึกการมอบหมายสำเร็จ") => {
                     if (currentActiveDoc === doc) {
                         await openDocumentModal(doc.id);
                         if (String(currentActiveDoc?.id) === String(doc.id)) {
-                            showAlert("บันทึกการมอบหมายสำเร็จ", "success", "บันทึกสำเร็จ");
+                            showAlert(successMessage, "success", "บันทึกสำเร็จ");
                         }
                     }
                     if (window.fetchDocuments) window.fetchDocuments();
@@ -1156,7 +1159,7 @@
             window.dispatchEvent(new CustomEvent("docuflow:documentOpened", { detail: { id: doc.id } }));
         }
 
-        if (forwardHost && permissions.forward === true) {
+        if (forwardHost && permissions.forward === true && !officialGate) {
             forwardHost.innerHTML = renderForwardSection(doc.id);
             const recipientSelect = document.getElementById("modalForwardAssigneeId");
 

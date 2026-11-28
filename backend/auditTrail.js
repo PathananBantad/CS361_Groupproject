@@ -17,7 +17,13 @@ const AUDIT_EVENTS = Object.freeze({
     DOCUMENT_CREATE: "DOCUMENT_CREATE",
     SHARE_LINK_CREATE: "SHARE_LINK_CREATE",
     SHARE_LINK_OPEN: "SHARE_LINK_OPEN",
-    SHARE_LINK_REVOKE: "SHARE_LINK_REVOKE"
+    SHARE_LINK_REVOKE: "SHARE_LINK_REVOKE",
+    // #79 ขั้นหัวหน้าสาขาของหนังสือราชการ
+    HEAD_REVIEW_REQUESTED: "HEAD_REVIEW_REQUESTED",
+    HEAD_DIRECTED: "HEAD_DIRECTED",
+    HEAD_RETURNED: "HEAD_RETURNED",
+    RESUBMITTED: "RESUBMITTED",
+    DISTRIBUTED: "DISTRIBUTED"
 });
 
 // คำอธิบายและ Metadata ของแต่ละ Event Type
@@ -69,6 +75,36 @@ const AUDIT_EVENT_METADATA = Object.freeze({
         label_en: "Share Link Revoked",
         icon: "⛔",
         color: "red"
+    },
+    [AUDIT_EVENTS.HEAD_REVIEW_REQUESTED]: {
+        label_th: "ส่งหนังสือราชการให้หัวหน้าสาขาพิจารณา",
+        label_en: "Head Review Requested",
+        icon: "📨",
+        color: "orange"
+    },
+    [AUDIT_EVENTS.HEAD_DIRECTED]: {
+        label_th: "หัวหน้าสาขาสั่งการ",
+        label_en: "Directed by Branch Head",
+        icon: "✅",
+        color: "green"
+    },
+    [AUDIT_EVENTS.HEAD_RETURNED]: {
+        label_th: "หัวหน้าสาขาส่งกลับ",
+        label_en: "Returned by Branch Head",
+        icon: "↩️",
+        color: "red"
+    },
+    [AUDIT_EVENTS.RESUBMITTED]: {
+        label_th: "ส่งให้หัวหน้าสาขาพิจารณาใหม่",
+        label_en: "Resubmitted to Branch Head",
+        icon: "🔁",
+        color: "orange"
+    },
+    [AUDIT_EVENTS.DISTRIBUTED]: {
+        label_th: "แจกจ่ายตามคำสั่งการของหัวหน้าสาขา",
+        label_en: "Distributed as Directed",
+        icon: "📬",
+        color: "blue"
     }
 });
 

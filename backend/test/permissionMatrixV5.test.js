@@ -81,7 +81,7 @@ test("V7 READ: branch_head เห็นเอกสารทางการแ�
 });
 
 test("V7 branch_head: head_review ได้ แต่ Register/Assign/Forward/Share ไม่ได้", () => {
-    assert.deepEqual(ACTION_ROLES.head_review, ["branch_head"]);
+    assert.deepEqual(ACTION_ROLES.head_review, ["branch_head", "admin"]);
     assert.equal(canPerformAction(USER.branchHead.roles, "head_review"), true);
     for (const action of ["register", "assign", "forward", "share"]) {
         assert.equal(canPerformAction(USER.branchHead.roles, action), false, action);
@@ -115,10 +115,10 @@ test("V5 UPLOAD: admin/officer upload ได้; executive/faculty/responsible u
     assert.equal(access(USER.responsible, DOC.assigned, "upload"), false);
 });
 
-test("V5 REGISTER: only document_officer can register; admin/executive/others are blocked", () => {
-    assert.deepEqual([...ACTION_ROLES.register], ["document_officer"]);
+test("V5 REGISTER: document_officer and admin can register; executive/others are blocked", () => {
+    assert.deepEqual([...ACTION_ROLES.register], ["document_officer", "admin"]);
     for (const [actor, expected] of [
-        [USER.admin, false],
+        [USER.admin, true],
         [USER.officer, true],
         [USER.executive, false],
         [USER.faculty, false],

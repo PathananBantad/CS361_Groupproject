@@ -287,3 +287,17 @@
     opacity: .6;
     cursor: default;
 }
+
+/* #79 หนังสือราชการ */
+.field label.official-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.official-toggle input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+}

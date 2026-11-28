@@ -19,6 +19,7 @@ const { getCorsAllowedOrigins } = require("./config");
 const {
     ROLES: DOCUMENT_ROLES,
     requireAction,
+    canPerformAction,
     canAccessDocument,
     mapCognitoGroupsToRoles,
     resolvePrimaryRole
@@ -38,6 +39,17 @@ const {
     parseInboxQuery,
     inboxFields
 } = require("./inboxPriority");
+const {
+    HEAD_REVIEW_COLUMNS,
+    HEAD_REVIEW_JOIN,
+    HeadReviewError,
+    sendHeadReviewError,
+    withHeadReview,
+    parseIsOfficial,
+    assertOfficialDistribution,
+    completeOfficialDistribution,
+    createHeadReviewRouter
+} = require("./headReview");
 
 
 async function loadUserRole(req, res, next) {
@@ -550,7 +562,8 @@ app.get(
                 f.mime_type,
                 f.uploaded_at AS file_uploaded_at,
                 (p.user_id IS NOT NULL) AS inbox_is_pinned,
-                (a.id IS NOT NULL AND a.seen_at IS NULL) AS inbox_is_new
+                (a.id IS NOT NULL AND a.seen_at IS NULL) AS inbox_is_new,
+                ${HEAD_REVIEW_COLUMNS}
             FROM documents d
             LEFT JOIN document_files f ON f.id = (
                 SELECT MAX(f2.id) FROM document_files f2 WHERE f2.document_id = d.id
@@ -562,6 +575,7 @@ app.get(
                 SELECT MAX(a2.id) FROM document_assignments a2
                 WHERE a2.document_id = d.id AND a2.new_assignee_id = ?
             )
+            ${HEAD_REVIEW_JOIN}
             WHERE 1 = 1
         `;
 
@@ -695,7 +709,7 @@ app.get(
 
             // Enrich attachment metadata for authenticated readers.
             const now = new Date();
-            const enrichedRows = rows.map(({ inbox_is_pinned, inbox_is_new, ...doc }) => {
+            const enrichedRows = rows.map(withHeadReview).map(({ inbox_is_pinned, inbox_is_new, ...doc }) => {
                 const finalFileName = doc.file_name || extractFileNameFromKey(doc.file_key);
                 const ext = finalFileName ? path.extname(finalFileName).toLowerCase() : "";
                 const canPreview = isPreviewable(finalFileName || doc.file_key);
@@ -745,11 +759,13 @@ app.get(
                 f.file_name,
                 f.file_size,
                 f.mime_type,
-                f.uploaded_at AS file_uploaded_at
+                f.uploaded_at AS file_uploaded_at,
+                ${HEAD_REVIEW_COLUMNS}
             FROM documents d
             LEFT JOIN document_files f ON d.id = f.document_id
             LEFT JOIN users assignee ON assignee.id = d.assignee_id
             LEFT JOIN users owner ON owner.id = d.owner_id
+            ${HEAD_REVIEW_JOIN}
             WHERE d.id = ?
             `,
                 [req.params.id]
@@ -761,7 +777,7 @@ app.get(
                 });
             }
 
-            const doc = rows[0];
+            const doc = withHeadReview(rows[0]);
             const previousAssignee = await wasPreviouslyAssigned(doc, req.userId);
             const forwardedByViewer = await didOfficerForward(req, doc);
             const can = action => canAccessDocument({
@@ -814,7 +830,9 @@ app.get(
                     status: can("status"),
                     deadline: can("deadline"),
                     share: can("share"),
-                    pin: true
+                    pin: true,
+                    head_review: can("head_review") && doc.review_state === "PENDING",
+                    resubmit: can("resubmit") && doc.review_state === "RETURNED"
                 },
                 display_file_name: finalFileName,
                 file_extension: ext,
@@ -895,7 +913,7 @@ async function handleDocumentPin(req, res, pinned) {
         }
 
         const [documents] = await pool.query(
-            "SELECT id, assignee_id, status FROM documents WHERE id = ?",
+            "SELECT id, assignee_id, status, is_official FROM documents WHERE id = ?",
             [id]
         );
         if (documents.length === 0) {
@@ -953,6 +971,25 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
             assignee_name
         } = req.body;
         if (req.body.file_key != null) return res.status(400).json({ error: "file_key is assigned by the server during upload" });
+
+        // #79 หนังสือราชการ: เข้าคิวหัวหน้าสาขา (PENDING) และยังไม่มอบหมายใคร
+        const officialInput = parseIsOfficial(req.body.is_official);
+        if (officialInput.error) {
+            return res.status(400).json({ error: officialInput.error, code: "INVALID_IS_OFFICIAL" });
+        }
+        const isOfficialDocument = officialInput.value;
+        if (isOfficialDocument && (assignee_id != null || assignee_name !== undefined)) {
+            return res.status(400).json({
+                error: "หนังสือราชการต้องให้หัวหน้าสาขาสั่งการก่อน จึงยังระบุผู้รับมอบหมายไม่ได้",
+                code: "HEAD_REVIEW_REQUIRED"
+            });
+        }
+        if (isOfficialDocument && status !== "Received") {
+            return res.status(400).json({
+                error: "หนังสือราชการต้องลงทะเบียนด้วยสถานะ Received",
+                code: "HEAD_REVIEW_REQUIRED"
+            });
+        }
 
         // 1. ตรวจสอบช่องทางรับเอกสาร
         const allowedChannels = ["EMAIL", "PAPER"];
@@ -1027,10 +1064,10 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
 
 
 
-        // 5. กำหนดและแปลงผู้รับผิดชอบเอกสาร (Assignee)
+        // 5. กำหนดและแปลงผู้รับผิดชอบเอกสาร (Assignee) — ข้ามทั้งหมดสำหรับหนังสือราชการ
         let resolvedAssigneeId = (assignee_id && !isNaN(Number(assignee_id))) ? Number(assignee_id) : null;
 
-        if (assignee_name !== undefined) {
+        if (assignee_name !== undefined && !isOfficialDocument) {
             const name = typeof assignee_name === "string" ? assignee_name.trim() : "";
             if (!name || name.length > 150 || assignee_id != null) {
                 return res.status(400).json({ error: "กรุณาระบุอีเมล ชื่อเต็ม หรือชื่อผู้ใช้ของผู้รับมอบหมาย" });
@@ -1058,7 +1095,7 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
         }
 
         // หากยังไม่ได้ระบุ assignee_id ให้ค้นหาจาก receiver_name อัตโนมัติจากฐานข้อมูล
-        if (!resolvedAssigneeId && sanitizedReceiverName) {
+        if (!resolvedAssigneeId && sanitizedReceiverName && !isOfficialDocument) {
             try {
                 const [uRows] = await pool.query(
                     `SELECT id FROM users 
@@ -1078,7 +1115,7 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
         // เมื่อ Admin หรือ Document Officer เป็นผู้เพิ่มเอกสาร และยังไม่มีผู้รับมอบหมาย
         // ให้กำหนดผู้รับมอบหมายไปยัง role บุคลากร/อาจารย์ (faculty_staff) โดยอัตโนมัติ
         // เพื่อให้เอกสารไปปรากฏบนหน้า Dashboard ของผู้รับมอบหมายทันที
-        if (!resolvedAssigneeId && ["admin", "document_officer"].includes(req.userRole)) {
+        if (!resolvedAssigneeId && !isOfficialDocument && ["admin", "document_officer"].includes(req.userRole)) {
             try {
                 const [facRows] = await pool.query(
                     `SELECT u.id
@@ -1137,9 +1174,10 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                     reference_no, document_number, subject, document_type,
                     sender_name, sender_department, sender_contact, receiver_name,
                     sent_date, receive_date, deadline, remarks,
-                    receiving_channel, status, file_key, owner_id, assignee_id
+                    receiving_channel, status, file_key, owner_id, assignee_id,
+                    is_official, review_state
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `,
                 [
                     reference_no || newRefNo,
@@ -1158,7 +1196,9 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                     status,
                     null,
                     req.userId,
-                    resolvedAssigneeId
+                    resolvedAssigneeId,
+                    isOfficialDocument ? 1 : 0,
+                    isOfficialDocument ? "PENDING" : null
                 ]
             );
 
@@ -1196,7 +1236,9 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                     sender_name: sanitizedSenderName,
                     receiving_channel: receiving_channel,
                     status: status,
-                    assignee_id: resolvedAssigneeId
+                    assignee_id: resolvedAssigneeId,
+                    is_official: isOfficialDocument,
+                    review_state: isOfficialDocument ? "PENDING" : null
                 },
                 details: {
                     remarks: sanitizedRemarks || null,
@@ -1205,6 +1247,21 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                 ipAddress: actor.ipAddress,
                 connection
             });
+
+            if (isOfficialDocument) {
+                await recordAuditEvent({
+                    documentId: newDocId,
+                    actorUserId: actor.actorUserId,
+                    actorUsername: actor.actorUsername,
+                    actorRole: actor.actorRole,
+                    eventType: AUDIT_EVENTS.HEAD_REVIEW_REQUESTED,
+                    beforeState: null,
+                    afterState: { review_state: "PENDING" },
+                    details: { reference_no: reference_no || newRefNo },
+                    ipAddress: actor.ipAddress,
+                    connection
+                });
+            }
 
             await connection.commit();
 
@@ -1539,6 +1596,8 @@ app.post("/api/documents/:id/assign", requireCognitoAuth, loadUserRole, requireA
         if (!(await checkDocumentAccess(req, doc, "assign", connection)).allowed) {
             throw new HttpError(403, "คุณไม่มีสิทธิ์มอบหมายเอกสารนี้");
         }
+        // #79 หนังสือราชการ: ต้อง DIRECTED และมอบหมายให้ผู้รับที่หัวหน้าสั่งการเท่านั้น (ไม่งั้น 409)
+        const officialDistribution = await assertOfficialDistribution(connection, doc, assigneeId);
         const oldStatus = doc.status || "Received";
         if (Object.hasOwn(req.body || {}, "expected_assignee_id") &&
             String(doc.assignee_id ?? "") !== String(req.body.expected_assignee_id ?? "")) {
@@ -1628,6 +1687,17 @@ app.post("/api/documents/:id/assign", requireCognitoAuth, loadUserRole, requireA
             connection
         });
 
+        if (officialDistribution.distribute) {
+            await completeOfficialDistribution(connection, {
+                document: doc,
+                headReview: officialDistribution.headReview,
+                assigneeId,
+                actionType: assignmentAction,
+                actor: extractServerActor(req),
+                audit: { AUDIT_EVENTS, recordAuditEvent }
+            });
+        }
+
         await connection.commit();
 
         const [rows] = await pool.query(
@@ -1652,6 +1722,9 @@ app.post("/api/documents/:id/assign", requireCognitoAuth, loadUserRole, requireA
         try { await connection.rollback(); } catch (rollbackError) {
             console.error("Assign rollback failed:", rollbackError);
         }
+        if (error instanceof HeadReviewError) {
+            return sendHeadReviewError(res, error);
+        }
         if (error instanceof HttpError) {
             return res.status(error.status).json({ error: error.message });
         }
@@ -1663,12 +1736,24 @@ app.post("/api/documents/:id/assign", requireCognitoAuth, loadUserRole, requireA
 });
 
 // GET /api/assignees - รายชื่อผู้ที่รับมอบหมายได้ (สำหรับ dropdown) เฉพาะผู้มีสิทธิ์มอบหมาย
-app.get("/api/assignees", requireCognitoAuth, loadUserRole, requireAction("assign"), async (req, res) => {
+// #79 หัวหน้าสาขาใช้รายชื่อเดียวกันเลือกผู้รับตอนสั่งการ (canPerformAction "head_review")
+function requireAssignOrHeadReview(req, res, next) {
+    const roles = req.userRoles || [req.userRole];
+    if (canPerformAction(roles, "assign") || canPerformAction(roles, "head_review")) return next();
+    return res.status(403).json({ error: "Forbidden", code: "FORBIDDEN" });
+}
+
+app.get("/api/assignees", requireCognitoAuth, loadUserRole, requireAssignOrHeadReview, async (req, res) => {
     try {
-        const privilegedAssigner = (req.userRoles || [req.userRole]).some(r => ["admin", "document_officer"].includes(r));
+        const roles = req.userRoles || [req.userRole];
+        const privilegedAssigner = roles.some(r => ["admin", "document_officer", "branch_head"].includes(r));
         if (req.query.document_id || !privilegedAssigner) {
             const [[doc]] = await pool.query("SELECT * FROM documents WHERE id = ?", [String(req.query.document_id || "")]);
-            if (!doc || !(await checkDocumentAccess(req, doc, "assign")).allowed) {
+            const allowed = doc && (
+                (await checkDocumentAccess(req, doc, "assign")).allowed ||
+                canAccessDocument({ roles, userId: req.userId, document: doc, action: "head_review" })
+            );
+            if (!allowed) {
                 return res.status(403).json({ error: "คุณไม่มีสิทธิ์มอบหมายเอกสารนี้" });
             }
         }
@@ -1845,6 +1930,16 @@ app.post("/api/documents/:id/forward", requireCognitoAuth, loadUserRole, require
                 });
             }
 
+            // #79 หนังสือราชการ: กติกาเดียวกับ /assign (ส่งต่อตาม receiver_name อย่างเดียวไม่นับเป็นผู้รับที่สั่งการ)
+            let officialDistribution;
+            try {
+                officialDistribution = await assertOfficialDistribution(connection, doc, sanitizedNewAssigneeId);
+            } catch (gateError) {
+                await connection.rollback();
+                if (gateError instanceof HeadReviewError) return sendHeadReviewError(res, gateError);
+                throw gateError;
+            }
+
             // ชื่อผู้ถูกมอบหมาย (Assigned To) จะถูกดึงจากฐานข้อมูลจริง (ไม่พึ่งค่าที่ Frontend ส่งมา)
             let targetAssigneeUsername = null;
             let targetAssigneeFullName = null;
@@ -1939,6 +2034,17 @@ app.post("/api/documents/:id/forward", requireCognitoAuth, loadUserRole, require
                 ipAddress: actor.ipAddress,
                 connection
             });
+
+            if (officialDistribution.distribute) {
+                await completeOfficialDistribution(connection, {
+                    document: doc,
+                    headReview: officialDistribution.headReview,
+                    assigneeId: Number(sanitizedNewAssigneeId),
+                    actionType: "FORWARD",
+                    actor,
+                    audit: { AUDIT_EVENTS, recordAuditEvent }
+                });
+            }
 
             await connection.commit();
 
@@ -3007,6 +3113,17 @@ app.use(createShareLinkRouter({
     loadUserRole,
     checkDocumentAccess,
     s3: require("./s3"),
+    audit: { AUDIT_EVENTS, recordAuditEvent, extractServerActor }
+}));
+
+// #79 ขั้นหัวหน้าสาขา: คิว, สั่งการ/ส่งกลับ, ส่งใหม่, ตัวเลขบน navbar (docs/api-v7.md)
+app.use(createHeadReviewRouter({
+    pool,
+    requireAuth: requireCognitoAuth,
+    loadUserRole,
+    requireAction,
+    canAccessDocument,
+    assigneeRoles: ASSIGNEE_ROLES,
     audit: { AUDIT_EVENTS, recordAuditEvent, extractServerActor }
 }));
 

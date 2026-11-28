@@ -84,7 +84,8 @@ describe("Register restriction & authentication required", () => {
         pool.getConnection = originalGetConnection;
     });
 
-    test("requireAction('register') อนุญาตเฉพาะ document_officer", () => {
+    const CAN_REGISTER = ["document_officer", "admin"];
+    test("requireAction('register') อนุญาตเฉพาะ document_officer และ admin", () => {
         for (const role of [...ROLES, "unknown_role"]) {
             let status = null;
             let passed = false;
@@ -93,8 +94,8 @@ describe("Register restriction & authentication required", () => {
                 { status(code) { status = code; return this; }, json() { return this; } },
                 () => { passed = true; }
             );
-            assert.equal(passed, role === "document_officer", role);
-            if (role !== "document_officer") assert.equal(status, 403, role);
+            assert.equal(passed, CAN_REGISTER.includes(role), role);
+            if (!CAN_REGISTER.includes(role)) assert.equal(status, 403, role);
         }
     });
 
@@ -102,7 +103,7 @@ describe("Register restriction & authentication required", () => {
     const invalidBody = { subject: "x", document_type: "x", sender_name: "x", receiving_channel: "INVALID" };
 
     for (const role of ROLES) {
-        const expected = role === "document_officer" ? 400 : 403;
+        const expected = CAN_REGISTER.includes(role) ? 400 : 403;
         test(`POST /api/documents ด้วย Role ${role} -> ${expected}`, async () => {
             const res = await request(server, { method: "POST", path: "/api/documents", token: tokenFor(role), body: invalidBody });
             assert.equal(res.status, expected, JSON.stringify(res.body));

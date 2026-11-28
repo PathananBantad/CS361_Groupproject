@@ -21,9 +21,8 @@ const DEFAULT_ROLE = "faculty_staff";
 
 const ACTION_ROLES = Object.freeze({
     read: ROLES,
-    head_review: ["branch_head"],
-    // ลงทะเบียนเอกสารใหม่ได้เฉพาะ Document Officer เท่านั้น (Role อื่นรวมถึง admin ได้ 403)
-    register: ["document_officer"],
+    // ลงทะเบียนเอกสารใหม่: สารบรรณ (Document Officer) และ admin (admin มีสิทธิ์ทุกอย่าง)
+    register: ["document_officer", "admin"],
     upload: ["document_officer", "admin"],
     status: ["document_officer", "admin", "faculty_staff", "responsible_person"],
     assign: ["document_officer", "admin", "faculty_staff", "responsible_person"],
@@ -31,7 +30,11 @@ const ACTION_ROLES = Object.freeze({
     forward: ["document_officer", "admin", "faculty_staff", "responsible_person"],
     delete: ["admin"],
     // สร้าง/ดู/ยกเลิก Share Link (ADR #72) — executive อ่านอย่างเดียว จึงถูกตัดออกโดย canPerformAction
-    share: ["document_officer", "admin", "faculty_staff", "responsible_person"]
+    share: ["document_officer", "admin", "faculty_staff", "responsible_person"],
+    // #79 หัวหน้าสาขาพิจารณาหนังสือราชการ (สั่งการ / ส่งกลับ) — admin ทำแทนได้ (admin มีสิทธิ์ทุกอย่าง)
+    head_review: ["branch_head", "admin"],
+    // #79 สารบรรณส่งหนังสือราชการที่ถูกส่งกลับให้หัวหน้าพิจารณาใหม่
+    resubmit: ["document_officer", "admin"]
 });
 
 function mapCognitoGroupsToRoles(groups) {
@@ -114,14 +117,19 @@ function canAccessDocument({ roles, userId, document, action = "read", previousA
     // faculty_staff/responsible_person เห็นเฉพาะเอกสารที่เป็น Current หรือ Previous Assignee
     if (action === "read") {
         if (normalized.some(role => ["admin", "document_officer", "executive"].includes(role))) return true;
+        // #79 หัวหน้าสาขาอ่านหนังสือราชการได้ทุกฉบับ (คิวพิจารณาและประวัติ) และเอกสารที่ตนเป็นผู้รับ
         if (normalized.includes("branch_head") &&
-            (document.is_official === 1 || document.is_official === true || currentAssignee)) return true;
+            (Number(document.is_official || 0) === 1 || document.is_official === true || currentAssignee)) return true;
         return currentAssignee || previousAssignee;
     }
 
     if (!canPerformAction(normalized, action)) return false;
 
-    if (action === "head_review") return normalized.includes("branch_head");
+    // head_review / resubmit: role ถูกกรองจาก ACTION_ROLES แล้ว ใช้ได้กับหนังสือราชการเท่านั้น
+    // (สถานะ PENDING / RETURNED ตรวจใน route ภายใต้ row lock)
+    if (action === "head_review" || action === "resubmit") {
+        return Number(document.is_official || 0) === 1 || document.is_official === true;
+    }
 
     if (!currentAssignee && !normalized.includes("admin") &&
         normalized.includes("document_officer") && (forwardedByViewer || previousAssignee) &&

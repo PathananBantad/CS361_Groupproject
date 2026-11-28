@@ -1195,3 +1195,117 @@ dialog.document-modal::backdrop {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+/* ===== Share Links (ลิงก์แชร์เอกสาร) ===== */
+.share-links-card .share-links-status {
+    margin: 8px 0 0;
+    min-height: 1em;
+    color: #4b5563;
+    font-size: 13px;
+}
+
+.share-links-status:empty {
+    display: none;
+}
+
+.share-links-list {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.share-link-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid #eadfdc;
+    border-radius: 12px;
+    background: #fdf9f8;
+}
+
+.share-link-expiry {
+    margin: 0;
+    color: #2f2524;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.share-link-hint {
+    margin: 0;
+    color: #6b7280;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.share-link-url-row {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+}
+
+.share-link-url {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid #d9cbc8;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #374151;
+    font-size: 13px;
+    text-overflow: ellipsis;
+}
+
+.share-link-url:focus {
+    outline: none;
+    border-color: #7d203b;
+    box-shadow: 0 0 0 3px rgba(125, 32, 59, 0.12);
+}
+
+.btn-share-copy,
+.btn-share-revoke {
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-share-copy {
+    flex: none;
+    border: none;
+    background: linear-gradient(135deg, #7d203b, #581528);
+    color: #ffffff;
+}
+
+.btn-share-copy:hover:not(:disabled) {
+    background: linear-gradient(135deg, #912745, #67192f);
+}
+
+.btn-share-revoke {
+    align-self: flex-start;
+    border: 1px solid #e3b8c2;
+    background: transparent;
+    color: #9f1d3a;
+}
+
+.btn-share-revoke:hover:not(:disabled) {
+    background: #fbeef1;
+    border-color: #9f1d3a;
+}
+
+.btn-share-copy:disabled,
+.btn-share-revoke:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-share-copy:focus-visible,
+.btn-share-revoke:focus-visible {
+    outline: 2px solid #7d203b;
+    outline-offset: 2px;
+}
