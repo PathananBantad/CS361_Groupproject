@@ -92,6 +92,23 @@
                 <button class="status-filter" data-filter="Completed" role="tab">ดำเนินการเสร็จสิ้น</button>
             </div>
 
+            <!-- #79 หนังสือราชการ: สารบรรณ/admin เห็นว่าเรื่องไหนอยู่ขั้นหัวหน้าสาขา -->
+            <div class="review-filters" id="reviewFilters" role="group" aria-label="กรองหนังสือราชการตามขั้นหัวหน้าสาขา" hidden>
+                <span class="review-filters-label">หนังสือราชการ</span>
+                <button class="review-filter review-pending" data-filter="review:PENDING" type="button">
+                    รอหัวหน้าพิจารณา <span class="review-count" data-review-count="PENDING">0</span>
+                </button>
+                <button class="review-filter review-directed" data-filter="review:DIRECTED" type="button">
+                    หัวหน้าสั่งการแล้ว · รอแจกจ่าย <span class="review-count" data-review-count="DIRECTED">0</span>
+                </button>
+                <button class="review-filter review-returned" data-filter="review:RETURNED" type="button">
+                    ถูกส่งกลับ · ต้องแก้ไข <span class="review-count" data-review-count="RETURNED">0</span>
+                </button>
+                <button class="review-filter review-done" data-filter="review:DONE" type="button">
+                    แจกจ่ายแล้ว <span class="review-count" data-review-count="DONE">0</span>
+                </button>
+            </div>
+
             <select id="filterType" class="registry-filter-select" aria-label="กรองตามประเภทเอกสาร">
                 <option value="">ทุกประเภท</option>
                 <option value="ประชาสัมพันธ์">เอกสารประชาสัมพันธ์</option>

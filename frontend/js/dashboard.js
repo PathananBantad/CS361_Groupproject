@@ -264,6 +264,9 @@ async function fetchDocuments() {
                 actionGroup: row.action_group,
                 priorityLevel: row.priority_level,
                 headNote: inbox.headNote(row),
+                // #79 ขั้นหัวหน้าสาขาของหนังสือราชการ (null = เอกสารทั่วไป)
+                reviewState: Number(row.is_official || 0) === 1 || row.is_official === true ? (row.review_state || null) : null,
+                headReview: row.head_review || null,
                 receivedDateKey: dateOnly(row.receive_date || row.received_at || row.created_at),
                 remarks: row.remarks || "-",
                 channel: row.receiving_channel || "-",
@@ -335,6 +338,38 @@ function inboxLabels(doc) {
         (doc.isNew ? '<span class="inbox-new-badge">ใหม่</span>' : "");
 }
 
+// #79 ป้ายขั้นหัวหน้าสาขา: บอกสารบรรณว่าเรื่องนี้รอหัวหน้า / หัวหน้าสั่งแล้ว / ถูกส่งกลับ
+const REVIEW_BADGES = {
+    PENDING: { cls: "review-pending", text: "รอหัวหน้าพิจารณา" },
+    DIRECTED: { cls: "review-directed", text: "หัวหน้าสั่งการแล้ว · รอแจกจ่าย" },
+    RETURNED: { cls: "review-returned", text: "ถูกส่งกลับ · ต้องแก้ไข" },
+    DONE: { cls: "review-done", text: "แจกจ่ายตามคำสั่งการแล้ว" }
+};
+
+function reviewLabel(doc) {
+    const badge = REVIEW_BADGES[doc.reviewState];
+    if (!badge) return "";
+    const review = doc.headReview;
+    let detail = "";
+    if (doc.reviewState === "DIRECTED" && review?.assignee_name) {
+        detail = `ให้แจกจ่ายถึง ${review.assignee_name}`;
+    } else if (doc.reviewState === "RETURNED" && review?.reason) {
+        detail = `เหตุผล: ${review.reason}`;
+    }
+    return `<span class="review-badge ${badge.cls}">${escapeHtml(badge.text)}</span>` +
+        (detail ? `<small class="review-detail">${escapeHtml(detail)}</small>` : "");
+}
+
+function updateReviewFilterCounts() {
+    const counts = { PENDING: 0, DIRECTED: 0, RETURNED: 0, DONE: 0 };
+    for (const doc of documents) {
+        if (doc.reviewState in counts) counts[doc.reviewState] += 1;
+    }
+    document.querySelectorAll("[data-review-count]").forEach(element => {
+        element.textContent = counts[element.dataset.reviewCount] ?? 0;
+    });
+}
+
 function headNoteLabel(doc) {
     return doc.headNote
         ? `<small class="inbox-head-note"><strong>หมายเหตุจากหัวหน้าสาขา</strong> ${escapeHtml(doc.headNote)}</small>`
@@ -364,6 +399,10 @@ function render() {
     if (!currentFilters.has("all")) {
         result = result.filter(doc => {
             for (const filter of currentFilters) {
+                if (String(filter).startsWith("review:")) {
+                    if (doc.reviewState === String(filter).slice("review:".length)) return true;
+                    continue;
+                }
                 const fLower = String(filter).toLowerCase();
                 if (
                     doc.statusKey === fLower ||
@@ -411,6 +450,8 @@ function render() {
 
     renderTable(result, today);
     renderMobile(result, today);
+
+    updateReviewFilterCounts();
 
     const unread = documents.filter(doc => doc.isNew).length;
     inboxNewCount.hidden = unread === 0;
@@ -476,6 +517,7 @@ function renderTable(list, today) {
                         ${escapeHtml(doc.statusLabel)}
                     </span>
                     ${deadlineLabel(doc, today)}
+                    ${reviewLabel(doc)}
                 </td>
                 <td class="received">
                     <strong>${escapeHtml(doc.receivedDate)}</strong>
@@ -577,6 +619,7 @@ function renderMobile(list, today) {
                             ${escapeHtml(doc.statusLabel)}
                         </span>
                         ${deadlineLabel(doc, today)}
+                        ${reviewLabel(doc)}
                     </div>
                 </div>
                 ${headNoteLabel(doc)}
@@ -797,6 +840,8 @@ function initializeDashboard() {
 
     initRoleManagement();
     document.getElementById("executiveReadOnly").hidden = currentRole !== "executive";
+    // #79 แถบกรองหนังสือราชการสำหรับสารบรรณและ admin (คนที่ต้องส่งใหม่ / แจกจ่าย)
+    document.getElementById("reviewFilters").hidden = !["document_officer", "admin"].includes(currentRole);
     syncFilterButtons();
     setupSorting();
     fetchDocuments();

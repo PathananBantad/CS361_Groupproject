@@ -772,3 +772,121 @@
 .mobile-status .status-badge {
     white-space: normal;
 }
+
+/* =========================
+   #79 HEAD REVIEW (หนังสือราชการ)
+========================= */
+
+.review-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex-basis: 100%;
+    min-width: 0;
+}
+
+.review-filters[hidden] {
+    display: none;
+}
+
+.review-filters-label {
+    color: #572435;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.review-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 20px;
+    border: 1px solid currentColor;
+    background: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.review-count {
+    min-width: 20px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: currentColor;
+    text-align: center;
+    font-size: 12px;
+}
+
+/* ตัวเลขใช้สีพื้นหลังเดียวกับปุ่ม จึงต้องกลับสีตัวอักษร */
+.review-filter .review-count {
+    color: inherit;
+    background: rgba(0, 0, 0, .08);
+}
+
+.review-filter:hover,
+.review-filter.active {
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .1);
+}
+
+.review-filter.active {
+    color: #ffffff;
+}
+
+.review-filter.active .review-count {
+    background: rgba(255, 255, 255, .25);
+}
+
+.review-filter:focus-visible {
+    outline: 2px solid var(--wine);
+    outline-offset: 2px;
+}
+
+.review-pending { color: #a15c07; }
+.review-directed { color: #1d4ed8; }
+.review-returned { color: #b91c1c; }
+.review-done { color: #15803d; }
+
+.review-filter.review-pending.active { background: #a15c07; }
+.review-filter.review-directed.active { background: #1d4ed8; }
+.review-filter.review-returned.active { background: #b91c1c; }
+.review-filter.review-done.active { background: #15803d; }
+
+.review-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 6px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    border: 1px solid currentColor;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.review-badge.review-pending { background: #fef3c7; }
+.review-badge.review-directed { background: #dbeafe; }
+.review-badge.review-returned { background: #fee2e2; }
+.review-badge.review-done { background: #dcfce7; }
+
+.review-detail {
+    display: block;
+    margin-top: 4px;
+    color: #6b4b53;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+@media (max-width: 760px) {
+    .review-filters {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 4px;
+    }
+
+    .review-filter {
+        flex: 0 0 auto;
+    }
+}
