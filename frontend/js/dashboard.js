@@ -23,6 +23,9 @@ const userRoleDisplay = document.getElementById("userRoleDisplay");
 
 let documents = [];
 let currentFilters = new Set(["all"]);
+// เอกสารที่ส่งต่อให้คนอื่นแล้ว: ซ่อนจากรายการหลัก แสดงเฉพาะเมื่อเปิดแท็บ "ส่งต่อแล้ว"
+const FORWARDED_TAB_ROLES = ["faculty_staff", "responsible_person", "branch_head"];
+let showForwarded = false;
 let selectedUrgency = "";
 let sortKey = null;
 let sortDirection = 1;
@@ -265,6 +268,7 @@ async function fetchDocuments() {
                 priorityLevel: row.priority_level,
                 headNote: inbox.headNote(row),
                 // #79 ขั้นหัวหน้าสาขาของหนังสือราชการ (null = เอกสารทั่วไป)
+                viewerForwarded: row.viewer_forwarded === true || row.viewer_forwarded === 1,
                 reviewState: Number(row.is_official || 0) === 1 || row.is_official === true ? (row.review_state || null) : null,
                 headReview: row.head_review || null,
                 receivedDateKey: dateOnly(row.receive_date || row.received_at || row.created_at),
@@ -379,8 +383,36 @@ function headNoteLabel(doc) {
 /* =====================================================
    RENDER
 ===================================================== */
+function emptyListText() {
+    return usesForwardedTab() && showForwarded ? "ยังไม่มีเอกสารที่ส่งต่อให้คนอื่นแล้ว" : "ไม่พบข้อมูลเอกสารในระบบ";
+}
+
+// แสดงว่าเอกสารที่ส่งต่อไปแล้วอยู่กับใครตอนนี้ (อ่านอย่างเดียว)
+function forwardedLabel(doc) {
+    if (!doc.viewerForwarded) return "";
+    const holder = doc.assignee_full_name || doc.assignee_username;
+    return `<small class="forwarded-detail">${escapeHtml(holder ? `ส่งต่อให้ ${holder} แล้ว · อ่านอย่างเดียว` : "ส่งต่อแล้ว · อ่านอย่างเดียว")}</small>`;
+}
+
+function usesForwardedTab() {
+    return FORWARDED_TAB_ROLES.includes(currentRole);
+}
+
+function syncForwardedToggle() {
+    const toggle = document.getElementById("forwardedToggle");
+    if (!toggle) return;
+    const count = documents.filter(doc => doc.viewerForwarded).length;
+    document.getElementById("forwardedCount").textContent = count;
+    toggle.hidden = !usesForwardedTab();
+    toggle.classList.toggle("active", showForwarded);
+    toggle.setAttribute("aria-pressed", String(showForwarded));
+}
+
 function render() {
     let result = [...documents];
+    if (usesForwardedTab()) {
+        result = result.filter(doc => doc.viewerForwarded === showForwarded);
+    }
     const keyword = globalSearch ? globalSearch.value.trim().toLowerCase() : "";
 
     if (keyword) {
@@ -452,6 +484,7 @@ function render() {
     renderMobile(result, today);
 
     updateReviewFilterCounts();
+    syncForwardedToggle();
 
     const unread = documents.filter(doc => doc.isNew).length;
     inboxNewCount.hidden = unread === 0;
@@ -472,7 +505,7 @@ function renderTable(list, today) {
         tableBody.innerHTML = `
             <tr>
                 <td colspan="7" class="empty-table">
-                    ไม่พบข้อมูลเอกสารในระบบ
+                    ${escapeHtml(emptyListText())}
                 </td>
             </tr>
         `;
@@ -517,7 +550,7 @@ function renderTable(list, today) {
                         ${escapeHtml(doc.statusLabel)}
                     </span>
                     ${deadlineLabel(doc, today)}
-                    ${reviewLabel(doc)}
+                    ${reviewLabel(doc)}${forwardedLabel(doc)}
                 </td>
                 <td class="received">
                     <strong>${escapeHtml(doc.receivedDate)}</strong>
@@ -585,7 +618,7 @@ function renderMobile(list, today) {
     if (!mobileList) return;
 
     if (!list.length) {
-        mobileList.innerHTML = `<div class="empty-table">ไม่พบข้อมูลเอกสารในระบบ</div>`;
+        mobileList.innerHTML = `<div class="empty-table">${escapeHtml(emptyListText())}</div>`;
         return;
     }
 
@@ -619,7 +652,7 @@ function renderMobile(list, today) {
                             ${escapeHtml(doc.statusLabel)}
                         </span>
                         ${deadlineLabel(doc, today)}
-                        ${reviewLabel(doc)}
+                        ${reviewLabel(doc)}${forwardedLabel(doc)}
                     </div>
                 </div>
                 ${headNoteLabel(doc)}
@@ -776,6 +809,11 @@ document.querySelectorAll("[data-filter]").forEach(button => {
     button.addEventListener("click", () => {
         setFilter(button.dataset.filter);
     });
+});
+
+document.getElementById("forwardedToggle")?.addEventListener("click", () => {
+    showForwarded = !showForwarded;
+    render();
 });
 
 /* =====================================================

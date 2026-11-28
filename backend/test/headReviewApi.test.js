@@ -413,6 +413,25 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
         assert.equal((await api("executive", "POST", `/api/documents/${docId}/forward`, { new_assignee_id: ids.profB })).status, 403);
     });
 
+    test("ส่งต่อ/มอบหมายให้คนอื่นแล้ว ผู้รับเดิมยังเห็นเอกสารในรายการ (อ่านอย่างเดียว)", async () => {
+        const doc = await register({ assignee_id: ids.profA });
+        const forward = await api("profA", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profB });
+        assert.equal(forward.status, 200, JSON.stringify(forward.body));
+
+        for (const query of ["", "?sort=priority", "?sort=due"]) {
+            const list = await api("profA", "GET", `/api/documents${query}`);
+            assert.equal(list.status, 200);
+            const row = list.body.data.find(d => d.id === doc.id);
+            assert.ok(row, `profA list${query} ต้องยังเห็นเอกสาร`);
+            assert.equal(row.viewer_forwarded, true, "ผู้รับเดิม: อยู่แท็บ 'ส่งต่อแล้ว'");
+        }
+        const forB = (await api("profB", "GET", "/api/documents")).body.data.find(d => d.id === doc.id);
+        assert.equal(forB.viewer_forwarded, false, "ผู้รับปัจจุบัน: อยู่รายการหลัก");
+        const detail = await api("profA", "GET", `/api/documents/${doc.id}`);
+        assert.equal(detail.status, 200);
+        assert.equal(detail.body.permissions.forward, false);
+    });
+
     // -------------------- กดซ้ำ / พร้อมกัน --------------------
     test("กดสั่งการพร้อมกัน 6 ครั้ง (ต่างคำตัดสิน) สำเร็จครั้งเดียว ไม่เกิดแถวซ้ำ", async () => {
         const doc = await register({ is_official: true });

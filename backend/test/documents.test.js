@@ -163,9 +163,11 @@ test("faculty_staff list SQL remains scoped to owned or assigned documents", asy
     assert.equal(status, 200);
     assert.match(observedQueries[0].sql, /d\.assignee_id = \? OR EXISTS/);
     assert.match(observedQueries[0].sql, /previous_assignee_id = \?/);
-    // 3 ค่าแรกเป็นของ JOIN ดาว/แถวมอบหมาย (#77) ตามด้วยเงื่อนไขสิทธิ์ current/previous assignee
-    assert.deepEqual(observedQueries[0].params.slice(0, 3), [17, 17, "17"]);
-    assert.deepEqual(observedQueries[0].params.slice(3, 5), [17, "17"]);
+    // 2 ค่าแรกเป็นของคอลัมน์ viewer_forwarded, 3 ค่าถัดไปเป็นของ JOIN ดาว/แถวมอบหมาย (#77)
+    // ตามด้วยเงื่อนไขสิทธิ์ current/previous assignee
+    assert.deepEqual(observedQueries[0].params.slice(0, 2), [17, "17"]);
+    assert.deepEqual(observedQueries[0].params.slice(2, 5), [17, 17, "17"]);
+    assert.deepEqual(observedQueries[0].params.slice(5, 7), [17, "17"]);
     assert.equal(body.data[0].id, 17);
     assert.equal(body.data[0].file_name, "staff.pdf");
 });

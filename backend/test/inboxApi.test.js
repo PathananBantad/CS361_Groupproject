@@ -52,9 +52,9 @@ const latestAssignment = (docId, userId) => db.assignments
     .sort((x, y) => y.id - x.id)[0];
 const isPinnedBy = (userId, docId) => db.pins.some(p => String(p.user_id) === String(userId) && p.document_id === Number(docId));
 
-// จำลอง query list: ใช้ params ตามลำดับที่ route ผูกไว้ (ดาว → ผู้รับปัจจุบัน → new_assignee_id → สิทธิ์ ...)
+// จำลอง query list: ใช้ params ตามลำดับที่ route ผูกไว้ (viewer_forwarded ×2 → ดาว → ผู้รับปัจจุบัน → new_assignee_id → สิทธิ์ ...)
 function listDocuments(s, params) {
-    const [pinUser, currentUser, assigneeKey] = params;
+    const [forwardUser, , pinUser, currentUser, assigneeKey] = params;
     let rows = db.documents.map(d => {
         const a = String(d.assignee_id) === String(currentUser) ? latestAssignment(d.id, assigneeKey) : undefined;
         return {
@@ -62,11 +62,13 @@ function listDocuments(s, params) {
             file_name: null,
             inbox_is_pinned: isPinnedBy(pinUser, d.id) ? 1 : 0,
             inbox_is_new: a && a.seen_at == null ? 1 : 0,
+            viewer_forwarded: String(d.assignee_id) !== String(forwardUser) &&
+                db.assignments.some(x => x.document_id === d.id && x.previous_assignee_id === String(forwardUser)) ? 1 : 0,
             seen_at: a ? a.seen_at : null
         };
     });
     if (/d\.assignee_id = \? OR EXISTS/.test(s)) {
-        const viewer = params[3];
+        const viewer = params[5];
         rows = rows.filter(d => String(d.assignee_id) === String(viewer) ||
             db.assignments.some(a => a.document_id === d.id && a.previous_assignee_id === String(viewer)));
     }

@@ -90,6 +90,10 @@
                 <button class="status-filter" data-filter="Assigned" role="tab">มอบหมายแล้ว</button>
                 <button class="status-filter" data-filter="Processing" role="tab">กำลังดำเนินการ</button>
                 <button class="status-filter" data-filter="Completed" role="tab">ดำเนินการเสร็จสิ้น</button>
+                <!-- เอกสารที่ผู้ใช้ส่งต่อ/มอบหมายให้คนอื่นไปแล้ว: แยกออกจากรายการหลัก กดเพื่อดูย้อนหลัง -->
+                <button class="status-filter forwarded-filter" id="forwardedToggle" type="button" aria-pressed="false" hidden>
+                    ส่งต่อแล้ว <span class="forwarded-count" id="forwardedCount">0</span>
+                </button>
             </div>
 
             <!-- #79 หนังสือราชการ: สารบรรณ/admin เห็นว่าเรื่องไหนอยู่ขั้นหัวหน้าสาขา -->

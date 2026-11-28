@@ -563,6 +563,8 @@ app.get(
                 f.uploaded_at AS file_uploaded_at,
                 (p.user_id IS NOT NULL) AS inbox_is_pinned,
                 (a.id IS NOT NULL AND a.seen_at IS NULL) AS inbox_is_new,
+                -- ผู้ใช้เคยถือเอกสารนี้แต่ส่งต่อ/ถูกมอบหมายให้คนอื่นแล้ว (frontend แยกไปแท็บ "ส่งต่อแล้ว")
+                ((d.assignee_id IS NULL OR d.assignee_id <> ?) AND ${PREVIOUS_ASSIGNEE_SQL}) AS viewer_forwarded,
                 ${HEAD_REVIEW_COLUMNS}
             FROM documents d
             LEFT JOIN document_files f ON f.id = (
@@ -579,7 +581,8 @@ app.get(
             WHERE 1 = 1
         `;
 
-            const params = [userId, userId, String(userId)];
+            // ลำดับ placeholder: viewer_forwarded (2) → document_pins → document_assignments (2)
+            const params = [userId, String(userId), userId, userId, String(userId)];
 
             // Admin, Executive, and Document Officer roles can view all documents and their files across the system.
             // Faculty/Responsible users are scoped to assignees.
@@ -709,7 +712,7 @@ app.get(
 
             // Enrich attachment metadata for authenticated readers.
             const now = new Date();
-            const enrichedRows = rows.map(withHeadReview).map(({ inbox_is_pinned, inbox_is_new, ...doc }) => {
+            const enrichedRows = rows.map(withHeadReview).map(({ inbox_is_pinned, inbox_is_new, viewer_forwarded, ...doc }) => {
                 const finalFileName = doc.file_name || extractFileNameFromKey(doc.file_key);
                 const ext = finalFileName ? path.extname(finalFileName).toLowerCase() : "";
                 const canPreview = isPreviewable(finalFileName || doc.file_key);
@@ -720,6 +723,7 @@ app.get(
                         isPinned: Number(inbox_is_pinned) === 1,
                         isNew: Number(inbox_is_new) === 1
                     }, now),
+                    viewer_forwarded: Number(viewer_forwarded) === 1,
                     display_file_name: finalFileName,
                     file_extension: ext,
                     can_preview: canPreview,

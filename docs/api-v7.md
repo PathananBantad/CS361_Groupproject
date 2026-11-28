@@ -153,6 +153,7 @@ Envelope เดิม: `{ "data": [...], "total": <จำนวน> }` แต่
 | `action_group` | `"action"` \| `"info"` | หมวดตาม `inboxCategory(document_type)` ประเภทที่ไม่รู้จักนับเป็น `"action"` |
 | `priority_level` | `0` \| `1` \| `2` | `0` = ปักดาว, `1` = ต้องดำเนินการ, `2` = เพื่อทราบ (ตรงกับ `priority()` ใน `inbox.js`) |
 | `is_overdue` | boolean | `isOverdue(deadline)` เป็นป้ายเท่านั้น ไม่มีผลต่อลำดับ |
+| `viewer_forwarded` | boolean | ผู้เรียกเคยเป็นผู้รับเอกสารนี้แต่ส่งต่อ/ถูกมอบหมายให้คนอื่นแล้ว (ยังอ่านได้ตาม #60) frontend ใช้แยกไปแท็บ "ส่งต่อแล้ว" |
 | `is_official` | boolean | จาก #79 (ส่งมาด้วยเพื่อใช้แสดงป้าย) |
 | `review_state` | `null` \| `"PENDING"` \| `"DIRECTED"` \| `"RETURNED"` \| `"DONE"` | จาก #79 |
 | `head_review` | object \| `null` | คำสั่งการล่าสุดของหัวหน้าสาขา (ดู [`head_review` object](#head_review-object-ใช้ร่วมใน-list--detail--head-queue)) frontend อ่าน `head_review.note` |

@@ -890,3 +890,28 @@
         flex: 0 0 auto;
     }
 }
+
+/* เอกสารที่ส่งต่อให้คนอื่นแล้ว */
+.forwarded-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 4px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: rgba(87, 36, 53, .1);
+    font-size: 12px;
+    text-align: center;
+}
+
+.status-filter.forwarded-filter.active .forwarded-count {
+    background: rgba(255, 255, 255, .25);
+}
+
+.forwarded-detail {
+    display: block;
+    margin-top: 4px;
+    color: #6b7280;
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
