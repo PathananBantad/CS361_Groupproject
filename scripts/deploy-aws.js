@@ -428,8 +428,8 @@ function applyStack({
   });
 }
 
-function packageBackend() {
-  const { zipPath: packagePath, digest } = createPackage();
+async function packageBackend() {
+  const { zipPath: packagePath, digest } = await createPackage();
   if (!fs.existsSync(packagePath) || fs.statSync(packagePath).size === 0) {
     throw new Error("Backend packaging did not produce backend/backend-full.zip.");
   }
@@ -561,7 +561,7 @@ async function main() {
   }
 
   console.log("[3/7] Packaging backend...");
-  const { packagePath, digest } = packageBackend();
+  const { packagePath, digest } = await packageBackend();
   const packageKey = getPackageKey(digest, config.environmentName);
 
   console.log("[4/7] Provisioning the private deployment-artifact bucket stack...");
@@ -579,7 +579,7 @@ async function main() {
   });
 
   console.log("[5/7] Uploading the versioned Lambda package...");
-  const uploaded = uploadPackage(
+  const uploaded = await uploadPackage(
     runAws,
     packagePath,
     config.artifactBucketName,

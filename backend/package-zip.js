@@ -1,10 +1,11 @@
+
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execSync } = require("node:child_process");
-
+const { ZipArchive } = require("archiver");
 const staging = path.resolve(__dirname, "dist");
 const zipTarget = path.resolve(__dirname, "backend-full.zip");
+
 const filesToCopy = [
   "index.js",
   "server.js",
@@ -27,12 +28,11 @@ function hashDirectory(directory, excludedRootEntries = new Set()) {
 
   function addDirectory(currentDirectory, relativeDirectory = "") {
     const entries = fs.readdirSync(currentDirectory, { withFileTypes: true })
-      .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     for (const entry of entries) {
-      if (!relativeDirectory && excludedRootEntries.has(entry.name)) {
-        continue;
-      }
+      if (!relativeDirectory && excludedRootEntries.has(entry.name)) continue;
+
       const relativePath = path.posix.join(relativeDirectory, entry.name);
       const absolutePath = path.join(currentDirectory, entry.name);
       const stat = fs.lstatSync(absolutePath);
@@ -62,10 +62,11 @@ function hashPackageContents(directory) {
   return hash.digest("hex");
 }
 
-function createPackage({ stagingPath = staging, outputPath = zipTarget } = {}) {
+async function createPackage({ stagingPath = staging, outputPath = zipTarget } = {}) {
   if (fs.existsSync(stagingPath)) {
     fs.rmSync(stagingPath, { recursive: true, force: true });
   }
+
   fs.mkdirSync(stagingPath, { recursive: true });
 
   try {
@@ -73,29 +74,59 @@ function createPackage({ stagingPath = staging, outputPath = zipTarget } = {}) {
       fs.copyFileSync(path.join(__dirname, file), path.join(stagingPath, file));
     }
 
-    fs.cpSync(path.join(__dirname, "certs"), path.join(stagingPath, "certs"), {
-      recursive: true
-    });
-    fs.cpSync(path.join(__dirname, "database", "migrations"), path.join(stagingPath, "database", "migrations"), {
-      recursive: true
-    });
+    fs.cpSync(
+      path.join(__dirname, "certs"),
+      path.join(stagingPath, "certs"),
+      { recursive: true }
+    );
+
+    fs.cpSync(
+      path.join(__dirname, "database", "migrations"),
+      path.join(stagingPath, "database", "migrations"),
+      { recursive: true }
+    );
 
     console.log("Copying node_modules (excluding bcrypt and cache)...");
-    fs.cpSync(path.join(__dirname, "node_modules"), path.join(stagingPath, "node_modules"), {
-      recursive: true,
-      filter: source => !source.includes("bcrypt") && !source.includes(".cache")
-    });
+
+    fs.cpSync(
+      path.join(__dirname, "node_modules"),
+      path.join(stagingPath, "node_modules"),
+      {
+        recursive: true,
+        filter: source =>
+          !source.split(path.sep).includes("bcrypt") &&
+          !source.split(path.sep).includes(".cache")
+      }
+    );
 
     const digest = hashPackageContents(stagingPath);
-    console.log("Compressing backend-full.zip using tar...");
-    execSync(`tar -a -c -f "${outputPath}" *`, { cwd: stagingPath });
+
+    console.log("Creating ZIP archive with archiver...");
+
+    await new Promise((resolve, reject) => {
+      const output = fs.createWriteStream(outputPath);
+const archive = new ZipArchive({ zlib: { level: 6 } });
+      output.on("close", resolve);
+      output.on("error", reject);
+      archive.on("error", reject);
+
+      archive.pipe(output);
+      archive.directory(stagingPath + path.sep, false);
+      archive.finalize();
+    });
 
     const stat = fs.statSync(outputPath);
+
+    if (stat.size === 0) {
+      throw new Error("Generated ZIP file is empty.");
+    }
+
     console.log(
       "Successfully created:",
       outputPath,
       `(${(stat.size / 1024 / 1024).toFixed(2)} MB; SHA-256 ${digest})`
     );
+
     return { zipPath: outputPath, digest };
   } finally {
     fs.rmSync(stagingPath, { recursive: true, force: true });
@@ -103,12 +134,10 @@ function createPackage({ stagingPath = staging, outputPath = zipTarget } = {}) {
 }
 
 if (require.main === module) {
-  try {
-    createPackage();
-  } catch (error) {
+  createPackage().catch(error => {
     console.error("Backend packaging failed:", error.message);
     process.exitCode = 1;
-  }
+  });
 }
 
 module.exports = {
