@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // รอ animation สิ้นสุด แล้วนำทางไปยังหน้า login.html
         setTimeout(() => {
-            window.location.href = "login.html";
+            window.location.href = "/html/login.html";
         }, 900);
     });
 });
