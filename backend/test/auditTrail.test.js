@@ -9,14 +9,14 @@ const {
     verifyAuditTrailAccess
 } = require("../auditTrail");
 
-test("AUDIT_EVENTS มีครบ 13 ประเภทเหตุการณ์ รวมการมอบหมายใหม่ Share Link และขั้นหัวหน้าสาขา", () => {
+test("AUDIT_EVENTS มีครบ 14 ประเภทเหตุการณ์ รวมการขอเปิดไฟล์ การมอบหมายใหม่ Share Link และขั้นหัวหน้าสาขา", () => {
     const headReviewEvents = ["HEAD_REVIEW_REQUESTED", "HEAD_DIRECTED", "HEAD_RETURNED", "RESUBMITTED", "DISTRIBUTED"];
     assert.deepEqual(
         Object.keys(AUDIT_EVENTS).sort(),
-        ["ASSIGN", "DOCUMENT_CREATE", "FORWARD", "REASSIGN", "STATUS_CHANGE",
+        ["ASSIGN", "DOCUMENT_CREATE", "DOCUMENT_FILE_ACCESS", "FORWARD", "REASSIGN", "STATUS_CHANGE",
             "SHARE_LINK_CREATE", "SHARE_LINK_OPEN", "SHARE_LINK_REVOKE", ...headReviewEvents].sort()
     );
-    for (const event of ["SHARE_LINK_CREATE", "SHARE_LINK_OPEN", "SHARE_LINK_REVOKE", ...headReviewEvents]) {
+    for (const event of ["DOCUMENT_FILE_ACCESS", "SHARE_LINK_CREATE", "SHARE_LINK_OPEN", "SHARE_LINK_REVOKE", ...headReviewEvents]) {
         assert.ok(AUDIT_EVENT_METADATA[event]?.label_th, `${event} needs metadata`);
     }
     assert.equal(AUDIT_EVENT_METADATA.REASSIGN.label_th, "การมอบหมายเอกสารใหม่");

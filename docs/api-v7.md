@@ -349,6 +349,7 @@ Error: `400 INVALID_NOTE`, `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`, `409 INVAL
 - URL ของผู้ที่ login อายุ 300 วินาที ส่วนของ Share Link อายุ 120 วินาที
 - `preview_url` เป็น `null` เมื่อไฟล์ preview ไม่ได้ (preview ได้เฉพาะ `.pdf .jpg .jpeg .png`)
 - ถ้าสร้าง pre-signed URL ไม่สำเร็จ `preview-url` / `download-url` จะส่ง path สำรองมาแทน (`/api/documents/:id/preview-file`, `/download-file`) ซึ่งต้องส่ง Bearer token ด้วย
+- คำขอ URL ที่ผ่านการตรวจสิทธิ์บันทึก `DOCUMENT_FILE_ACCESS` โดยเก็บเพียงชนิดการขอและช่องทางส่งไฟล์ ไม่บันทึก signed URL/token. Event นี้ยืนยันการออก URL/ทางสำรองแล้ว แต่ไม่ได้ยืนยันว่า browser ดาวน์โหลด byte จาก S3 สำเร็จ.
 - อย่าเก็บ URL ไว้ใช้ทีหลัง ให้ขอใหม่ทุกครั้งที่ผู้ใช้กดเปิด
 
 ---

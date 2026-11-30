@@ -124,6 +124,14 @@ V5 มุ่งเน้นการทำให้ Infrastructure และ Dep
 ## Architecture V5
 <img width="1755" height="896" alt="Architecture V5 " src="https://github.com/user-attachments/assets/290723a9-9ac3-4b68-b990-158593ee234f" />
 
+## V7 Architecture and Decisions
+
+- ![DocuFlow V7 architecture](docs/v7/architecture-v7.png)
+- Editable [draw.io architecture](docs/v7/architecture-v7.drawio) and [SVG diagram](docs/v7/architecture-v7.svg); [architecture notes and Mermaid source](docs/v7/architecture-v7.md).
+- [ADR #71: branch-head review for official correspondence](docs/v7/adr/ADR-071-branch-head-review.md).
+- [ADR #72: share-link token instead of Guest access](docs/v7/adr/ADR-072-share-link-token.md).
+- [V6 cost analysis](docs/v6/cost-analysis.md) and [final report contribution draft](docs/v7/final-report-contribution.md).
+
 ## V5 Infrastructure as Code and Deployment
 
 ### Architecture and resource ownership
@@ -143,7 +151,7 @@ The CloudFormation templates are in `infra/cloudformation/`:
 
 The existing Cognito User Pool's PostAuthentication trigger association is intentionally a reviewed manual step: inspect the pool's current triggers first, then associate the output `CognitoPostAuthenticationLambdaArn` without overwriting other configured triggers. If the pool already has a PostAuthentication trigger, do not replace it without reviewing its behavior. Existing Lambda functions cannot be silently adopted by a new stack; the deployment script aborts if the selected function exists outside its stack. Import existing resources only through a separately reviewed CloudFormation resource-import/migration procedure.
 
-An AWS read-only inspection was attempted before designing this deployment, but the current AWS CLI identity could not be verified, so it could not confirm the real account's stack ownership, bucket configuration, Lambda configuration, or Cognito triggers. No AWS resources were created, updated, or deleted. Do not target an existing production function or pool until those checks can be completed with valid read-only credentials. The untracked `scripts/inspect-aws-readonly.ps1` is retained unchanged.
+An AWS read-only inspection was attempted before designing this deployment, but the current AWS CLI identity could not be verified, so it could not confirm the real account's stack ownership, bucket configuration, Lambda configuration, or Cognito triggers. No AWS resources were created, updated, or deleted. Do not target an existing production function or pool until those checks can be completed with valid read-only credentials.
 
 ### Prerequisites
 

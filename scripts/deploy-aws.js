@@ -165,6 +165,11 @@ function getRequiredDeploymentConfig(config) {
     throw new Error("LAMBDA_ROLE_ARN must be an IAM role ARN.");
   }
 
+  const performanceTimingLogs = getFirstConfiguredValue(config.PERF_TIMING_LOGS) || "false";
+  if (!["true", "false"].includes(performanceTimingLogs)) {
+    throw new Error("PERF_TIMING_LOGS must be true or false.");
+  }
+
   const databaseConfig = getRequiredDatabaseConfig(config);
   const sessionSecret = getRequiredSessionSecret(config);
 
@@ -190,6 +195,7 @@ function getRequiredDeploymentConfig(config) {
     allowedOrigins: parseAllowedOrigins(config.FRONTEND_ALLOWED_ORIGINS),
     expectedAccountId,
     lambdaRoleArn,
+    performanceTimingLogs,
     vpcSubnetIds: parseVpcResourceIds(
       config.VPC_SUBNET_IDS,
       "VPC_SUBNET_IDS",
@@ -352,6 +358,7 @@ function buildCloudFormationParameters(config, packageKey) {
     ["TuApiUrl", config.tuApiUrl],
     ["TuApiKey", config.tuApiKey],
     ["AllowedOrigins", config.allowedOrigins.join(",")],
+    ["PerformanceTimingLogs", config.performanceTimingLogs],
     ["LambdaRoleArn", config.lambdaRoleArn || ""]
   ].map(([ParameterKey, ParameterValue]) => ({
     ParameterKey,
