@@ -3,12 +3,15 @@ version: 1
 applications:
   - appRoot: frontend
     frontend:
-      buildPath: /
       phases:
         build:
           commands:
-            - echo "Deploying static frontend"
+            - mkdir -p dist
+            - cp -r html/* dist/
+            - cp -r css dist/
+            - cp -r js dist/
       artifacts:
-        baseDirectory: frontend
+        baseDirectory: dist
         files:
           - '**/*'
+
