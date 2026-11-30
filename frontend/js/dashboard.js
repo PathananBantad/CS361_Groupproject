@@ -26,7 +26,6 @@ let currentFilters = new Set(["all"]);
 // เอกสารที่ส่งต่อให้คนอื่นแล้ว: ซ่อนจากรายการหลัก แสดงเฉพาะเมื่อเปิดแท็บ "ส่งต่อแล้ว"
 const FORWARDED_TAB_ROLES = ["faculty_staff", "responsible_person", "branch_head"];
 let showForwarded = false;
-let officialReviewFilter = "all";
 let inboxGroupFilter = "all";
 let selectedUrgency = "";
 let sortKey = null;
@@ -446,16 +445,6 @@ function render() {
     if (usesForwardedTab()) {
         result = result.filter(doc => doc.viewerForwarded === showForwarded);
     }
-    const officialDocs = documents.filter(doc => doc.isOfficial);
-    for (const state of ["all", "PENDING", "DIRECTED", "RETURNED"]) {
-        const badge = document.querySelector(`[data-review-count="${state}"]`);
-        if (badge) badge.textContent = state === "all"
-            ? officialDocs.length
-            : officialDocs.filter(doc => doc.reviewState === state).length;
-    }
-    if (currentRole === "document_officer" && officialReviewFilter !== "all") {
-        result = result.filter(doc => doc.isOfficial && doc.reviewState === officialReviewFilter);
-    }
     const keyword = globalSearch ? globalSearch.value.trim().toLowerCase() : "";
 
     if (keyword) {
@@ -859,15 +848,6 @@ document.getElementById("forwardedToggle")?.addEventListener("click", () => {
     render();
 });
 
-document.querySelectorAll("[data-review-filter]").forEach(button => {
-    button.addEventListener("click", () => {
-        officialReviewFilter = button.dataset.reviewFilter || "all";
-        document.querySelectorAll("[data-review-filter]").forEach(item =>
-            item.classList.toggle("active", item === button));
-        render();
-    });
-});
-
 
 /* =====================================================
    ESCAPE HTML HELPER
@@ -915,7 +895,6 @@ function initializeDashboard() {
     }
 
     currentRole = savedRole;
-    document.getElementById("officialReviewFilters").hidden = savedRole !== "document_officer";
     if (["branch_head", "admin"].includes(savedRole)) {
         document.getElementById("headReviewNav").hidden = false;
     }
