@@ -112,13 +112,8 @@ export function extractDocumentFields(text) {
         fields.senderName = signature[1].trim();
     }
 
-    const title = fields.subject ?? "";
-    if (/^ขอ(?:อนุมัติ|อนุญาต)/u.test(title)) fields.documentType = "ขออนุมัติ";
-    else if (/^ประชาสัมพันธ์/u.test(title)) fields.documentType = "ประชาสัมพันธ์";
-    else if (/^รายงานผล/u.test(title)) fields.documentType = "รายงานผล";
-    else if (/^(?:กำหนดการ|แจ้งกำหนดการ|นัดหมาย|ขอเชิญประชุม)/u.test(title)) fields.documentType = "กำหนดการ/การนัดหมาย";
-    else if (/^มอบหมาย/u.test(title)) fields.documentType = "มอบหมายงาน";
-    else if (/^แจ้งเพื่อทราบ/u.test(title)) fields.documentType = "แจ้งเพื่อทราบ";
+    const suggestedType = globalThis.DocuFlowSuggestDocumentType?.(fields.subject ?? "");
+    if (suggestedType) fields.documentType = suggestedType;
     return Object.fromEntries(Object.entries(fields).filter(([, value]) => Boolean(value)));
 }
 
