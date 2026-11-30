@@ -7,7 +7,8 @@ applications:
         build:
           commands:
             - mkdir -p dist
-            - cp -r html/* dist/
+            - cp -r html dist/
+            - cp html/index.html dist/index.html
             - cp -r css dist/
             - cp -r js dist/
       artifacts:
