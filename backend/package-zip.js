@@ -20,6 +20,7 @@ const filesToCopy = [
   "config.js",
   "inboxPriority.js",
   "migrate.js",
+  "performanceMetrics.js",
   "package.json"
 ];
 
