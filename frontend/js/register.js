@@ -12,6 +12,27 @@ const submitText = document.getElementById("submitText");
 const assigneeInput = document.getElementById("assigneeName");
 const recipientInput = document.getElementById("recipient");
 const copyAssigneeButton = document.getElementById("copyAssigneeToRecipient");
+const officialInput = document.getElementById("isOfficial");
+const docNoInput = document.getElementById("docNo");
+const assigneeField = document.getElementById("assigneeField");
+const recipientField = document.getElementById("recipientField");
+
+function syncOfficialRegistrationUI() {
+    const isOfficial = Boolean(officialInput?.checked);
+    if (assigneeField) assigneeField.hidden = isOfficial;
+    if (recipientField) recipientField.hidden = isOfficial;
+    assigneeInput.required = !isOfficial;
+    recipientInput.required = !isOfficial;
+    submitText.textContent = isOfficial ? "ลงทะเบียนและส่งให้หัวหน้าสาขา" : "ลงทะเบียนเอกสาร";
+}
+
+docNoInput?.addEventListener("input", () => {
+    if (/^(?:ที่|อว)(?:\s|$)/u.test(docNoInput.value.trim())) officialInput.checked = true;
+    syncOfficialRegistrationUI();
+});
+officialInput?.addEventListener("change", syncOfficialRegistrationUI);
+registerForm.addEventListener("reset", () => setTimeout(syncOfficialRegistrationUI, 0));
+syncOfficialRegistrationUI();
 
 assigneeInput.addEventListener("input", () => {
     copyAssigneeButton.disabled = !assigneeInput.value.trim();
@@ -247,6 +268,7 @@ registerForm.addEventListener("submit", async (event) => {
     const receiveDate = document.getElementById("receiveDate").value;
     const deadline = document.getElementById("deadline").value;
     const remarks = document.getElementById("remarks").value.trim();
+    const isOfficial = Boolean(officialInput?.checked);
 
     // 1. ตรวจสอบไฟล์
     const file = fileInput.files[0];
@@ -272,8 +294,7 @@ registerForm.addEventListener("submit", async (event) => {
         !senderDept ||
         !senderName ||
         !senderContact ||
-        (!assigneeName && !officialInput.checked) ||
-        !recipient ||
+        (!isOfficial && (!assigneeName || !recipient)) ||
         !sendDate ||
         !receiveDate
     ) {
@@ -297,13 +318,14 @@ registerForm.addEventListener("submit", async (event) => {
             sender_name: senderName,
             sender_department: senderDept,
             sender_contact: senderContact,
-            receiver_name: recipient,
+            ...(!isOfficial ? { receiver_name: recipient } : {}),
             sent_date: sendDate,
             receive_date: receiveDate,
             deadline: deadline || null,
             remarks: remarks || null,
             receiving_channel: receiveChannel,
-            ...(officialInput.checked ? { is_official: true } : { assignee_name: assigneeName })
+            ...(!isOfficial ? { assignee_name: assigneeName } : {}),
+            is_official: isOfficial
         };
 
         const token = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
@@ -423,7 +445,7 @@ registerForm.addEventListener("submit", async (event) => {
         submitBtn.disabled = false;
         submitBtn.style.opacity = "1";
         submitBtn.style.cursor = "pointer";
-        submitText.textContent = "ลงทะเบียนเอกสาร";
+        syncOfficialRegistrationUI();
     }
 });
 

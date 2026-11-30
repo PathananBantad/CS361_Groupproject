@@ -26,6 +26,7 @@ let currentFilters = new Set(["all"]);
 // เอกสารที่ส่งต่อให้คนอื่นแล้ว: ซ่อนจากรายการหลัก แสดงเฉพาะเมื่อเปิดแท็บ "ส่งต่อแล้ว"
 const FORWARDED_TAB_ROLES = ["faculty_staff", "responsible_person", "branch_head"];
 let showForwarded = false;
+let officialReviewFilter = "all";
 let selectedUrgency = "";
 let sortKey = null;
 let sortDirection = 1;
@@ -270,6 +271,7 @@ async function fetchDocuments() {
                 // #79 ขั้นหัวหน้าสาขาของหนังสือราชการ (null = เอกสารทั่วไป)
                 viewerForwarded: row.viewer_forwarded === true || row.viewer_forwarded === 1,
                 reviewState: Number(row.is_official || 0) === 1 || row.is_official === true ? (row.review_state || null) : null,
+                isOfficial: row.is_official === true || row.is_official === 1 || row.is_official === "1",
                 headReview: row.head_review || null,
                 receivedDateKey: dateOnly(row.receive_date || row.received_at || row.created_at),
                 remarks: row.remarks || "-",
@@ -412,6 +414,16 @@ function render() {
     let result = [...documents];
     if (usesForwardedTab()) {
         result = result.filter(doc => doc.viewerForwarded === showForwarded);
+    }
+    const officialDocs = documents.filter(doc => doc.isOfficial);
+    for (const state of ["all", "PENDING", "DIRECTED", "RETURNED"]) {
+        const badge = document.querySelector(`[data-review-count="${state}"]`);
+        if (badge) badge.textContent = state === "all"
+            ? officialDocs.length
+            : officialDocs.filter(doc => doc.reviewState === state).length;
+    }
+    if (currentRole === "document_officer" && officialReviewFilter !== "all") {
+        result = result.filter(doc => doc.isOfficial && doc.reviewState === officialReviewFilter);
     }
     const keyword = globalSearch ? globalSearch.value.trim().toLowerCase() : "";
 
@@ -816,6 +828,16 @@ document.getElementById("forwardedToggle")?.addEventListener("click", () => {
     render();
 });
 
+document.querySelectorAll("[data-review-filter]").forEach(button => {
+    button.addEventListener("click", () => {
+        officialReviewFilter = button.dataset.reviewFilter || "all";
+        document.querySelectorAll("[data-review-filter]").forEach(item =>
+            item.classList.toggle("active", item === button));
+        render();
+    });
+});
+
+
 /* =====================================================
    ESCAPE HTML HELPER
 ===================================================== */
@@ -862,6 +884,7 @@ function initializeDashboard() {
     }
 
     currentRole = savedRole;
+    document.getElementById("officialReviewFilters").hidden = savedRole !== "document_officer";
     if (["branch_head", "admin"].includes(savedRole)) {
         document.getElementById("headReviewNav").hidden = false;
     }
