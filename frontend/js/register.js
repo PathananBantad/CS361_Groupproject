@@ -18,6 +18,7 @@ assigneeInput.addEventListener("input", () => {
 });
 copyAssigneeButton.addEventListener("click", () => {
     recipientInput.value = assigneeInput.value.trim();
+    recipientInput.dispatchEvent(new Event("input"));
 });
 registerForm.addEventListener("reset", () => {
     copyAssigneeButton.disabled = true;
@@ -107,22 +108,82 @@ function validateSelectedFile(file) {
 /* =====================================================
    FILE INPUT CHANGE
 ===================================================== */
-fileInput.addEventListener("change", () => {
-    if (fileInput.files.length > 0) {
-        const file = fileInput.files[0];
-        const validation = validateSelectedFile(file);
+const scanStatus = document.getElementById("documentScanStatus");
+const scanFields = [
+    "docNo", "subject", "senderDept", "senderName", "senderContact",
+    "recipient", "sendDate", "deadline", "documentType"
+].map(id => ({
+    input: document.getElementById(id),
+    hint: document.getElementById(`${id}ScanHint`)
+}));
+let activeScan;
 
-        if (!validation.valid) {
-            alert(validation.message);
-            fileInput.value = "";
-            fileText.textContent = "เลือกไฟล์ หรือลากไฟล์มาวางที่นี่...";
-            return;
+for (const { input, hint } of scanFields) {
+    input.addEventListener("input", () => {
+        hint.hidden = true;
+    });
+}
+
+function resetDocumentScan() {
+    activeScan?.abort();
+    scanStatus.textContent = "";
+    for (const { input, hint } of scanFields) {
+        if (!hint.hidden) input.value = "";
+        hint.hidden = true;
+    }
+}
+
+registerForm.addEventListener("reset", resetDocumentScan);
+
+fileInput.addEventListener("change", async () => {
+    resetDocumentScan();
+    const file = fileInput.files[0];
+    fileText.textContent = "เลือกไฟล์ หรือลากไฟล์มาวางที่นี่...";
+    if (!file) return;
+
+    const validation = validateSelectedFile(file);
+    if (!validation.valid) {
+        fileInput.value = "";
+        alert(validation.message);
+        return;
+    }
+
+    const sizeInMb = (file.size / (1024 * 1024)).toFixed(2);
+    fileText.textContent = `📎 ${file.name} (${sizeInMb} MB)`;
+    if (![".pdf", ".jpg", ".jpeg", ".png"].includes(validation.extension)) {
+        scanStatus.textContent = "แนบไฟล์ได้ กรุณากรอกข้อมูลเองสำหรับไฟล์ชนิดนี้";
+        return;
+    }
+
+    activeScan = new AbortController();
+    const { signal } = activeScan;
+    scanStatus.textContent = "กำลังอ่านข้อมูลจากเอกสาร…";
+    try {
+        const { readDocumentFields } = await import("./register-document-scan.mjs");
+        const fields = await readDocumentFields(file, validation.extension, signal);
+        if (signal.aborted) return;
+
+        let filled = 0;
+        for (const { input, hint } of scanFields) {
+            const value = fields[input.id];
+            if (!value || input.value.trim()) continue;
+            input.value = value;
+            if (!input.value) continue;
+            hint.hidden = false;
+            filled++;
         }
-
-        const sizeInMb = (file.size / (1024 * 1024)).toFixed(2);
-        fileText.textContent = `📎 ${file.name} (${sizeInMb} MB)`;
-    } else {
-        fileText.textContent = "เลือกไฟล์ หรือลากไฟล์มาวางที่นี่...";
+        if (filled) {
+            scanStatus.textContent = `กรอกข้อมูลให้แล้ว ${filled} ช่อง กรุณาตรวจสอบก่อนลงทะเบียน`;
+        } else if (Object.values(fields).some(Boolean)) {
+            scanStatus.textContent = "ช่องที่พบข้อมูลมีค่าที่กรอกไว้แล้ว";
+        } else {
+            scanStatus.textContent = "ไม่พบข้อมูลสำหรับกรอกอัตโนมัติ กรุณากรอกเอง";
+        }
+    } catch (error) {
+        if (!signal.aborted) {
+            console.warn("DocuFlow: document scan failed", error);
+            scanStatus.textContent = "อ่านข้อมูลจากไฟล์ไม่สำเร็จ ยังสามารถกรอกเองและลงทะเบียนได้";
+        }
     }
 });
 
@@ -148,19 +209,10 @@ if (uploadBox) {
         const files = event.dataTransfer.files;
         if (files.length === 0) return;
 
-        const file = files[0];
-        const validation = validateSelectedFile(file);
-
-        if (!validation.valid) {
-            alert(validation.message);
-            fileInput.value = "";
-            fileText.textContent = "เลือกไฟล์ หรือลากไฟล์มาวางที่นี่...";
-            return;
-        }
-
-        fileInput.files = files;
-        const sizeInMb = (file.size / (1024 * 1024)).toFixed(2);
-        fileText.textContent = `📎 ${file.name} (${sizeInMb} MB)`;
+        const selection = new DataTransfer();
+        selection.items.add(files[0]);
+        fileInput.files = selection.files;
+        fileInput.dispatchEvent(new Event("change"));
     });
 }
 

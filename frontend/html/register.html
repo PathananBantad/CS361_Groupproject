@@ -131,6 +131,28 @@
 
             <form id="registerForm">
 
+                <!-- แนบไฟล์เอกสาร -->
+                <div class="field">
+                    <label for="file">
+                        แนบไฟล์เอกสาร <span style="color: red;">*</span>
+                    </label>
+
+                    <label class="upload-box" for="file">
+
+                        <span id="fileText">
+                            เลือกไฟล์ หรือลากไฟล์มาวางที่นี่...
+                        </span>
+
+                        <input id="file" name="file" type="file" accept=".pdf,.docx,.jpg,.jpeg,.png,.xlsx,.pptx"
+                            required>
+                    </label>
+
+                    <small class="file-hint">
+                        รองรับไฟล์ PDF, DOCX, JPG/JPEG, PNG, XLSX และ PPTX ขนาดไม่เกิน 10 MB
+                    </small>
+                    <small id="documentScanStatus" class="field-desc" role="status"></small>
+                </div>
+
                 <!-- ช่องทางรับเอกสาร -->
                 <div class="field">
                     <label for="receiveChannel">
@@ -156,7 +178,7 @@
                     </label>
 
                     <div class="select-wrap">
-                        <select id="documentType" name="documentType" required>
+                        <select id="documentType" aria-describedby="documentTypeScanHint" name="documentType" required>
                             <option value="" selected disabled>
                                 เลือกประเภทเอกสาร...
                             </option>
@@ -169,37 +191,43 @@
                             <option value="รายงานผล">เอกสารรายงานผล</option>
                         </select>
                     </div>
+                    <small id="documentTypeScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- เลขที่หนังสือ -->
                 <div class="field">
                     <label for="docNo">เลขที่หนังสือ <span style="color: red;">*</span></label>
-                    <input id="docNo" name="docNo" type="text" placeholder="ระบุเลขที่หนังสือ..." required>
+                    <input id="docNo" aria-describedby="docNoScanHint" name="docNo" type="text" placeholder="ระบุเลขที่หนังสือ..." required>
+                    <small id="docNoScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- เรื่อง -->
                 <div class="field">
                     <label for="subject">เรื่อง <span style="color: red;">*</span></label>
-                    <input id="subject" name="subject" type="text" placeholder="ระบุชื่อเรื่องเอกสาร..." required>
+                    <input id="subject" aria-describedby="subjectScanHint" name="subject" type="text" placeholder="ระบุชื่อเรื่องเอกสาร..." required>
+                    <small id="subjectScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- ข้อมูลหน่วยงานผู้ส่ง -->
                 <div class="field">
                     <label for="senderDept">หน่วยงานผู้ส่ง <span style="color: red;">*</span></label>
-                    <input id="senderDept" name="senderDept" type="text" placeholder="ระบุหน่วยงานที่ส่งมา..." required>
+                    <input id="senderDept" aria-describedby="senderDeptScanHint" name="senderDept" type="text" placeholder="ระบุหน่วยงานที่ส่งมา..." required>
+                    <small id="senderDeptScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- ชื่อผู้ส่ง -->
                 <div class="field">
                     <label for="senderName">ชื่อผู้ส่ง <span style="color: red;">*</span></label>
-                    <input id="senderName" name="senderName" type="text" placeholder="ระบุชื่อผู้ส่ง..." required>
+                    <input id="senderName" aria-describedby="senderNameScanHint" name="senderName" type="text" placeholder="ระบุชื่อผู้ส่ง..." required>
+                    <small id="senderNameScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- ช่องทางติดต่อผู้ส่ง -->
                 <div class="field">
                     <label for="senderContact">ช่องทางติดต่อผู้ส่ง <span style="color: red;">*</span></label>
-                    <input id="senderContact" name="senderContact" type="text" placeholder="เบอร์โทรศัพท์ หรือ อีเมล..."
+                    <input id="senderContact" aria-describedby="senderContactScanHint" name="senderContact" type="text" placeholder="เบอร์โทรศัพท์ หรือ อีเมล..."
                         required>
+                    <small id="senderContactScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- #79 หนังสือราชการ: ส่งหัวหน้าสาขาพิจารณาก่อน ยังไม่มอบหมายใคร -->
@@ -228,7 +256,8 @@
                 <!-- ข้อมูลผู้รับ -->
                 <div class="field">
                     <label for="recipient">หน่วยงานผู้รับ / ชื่อผู้รับ <span style="color: red;">*</span></label>
-                    <input id="recipient" name="recipient" type="text" list="recipientList" placeholder="ระบุผู้รับหรือหน่วยงาน..." required>
+                    <input id="recipient" aria-describedby="recipientScanHint" name="recipient" type="text" list="recipientList" placeholder="ระบุผู้รับหรือหน่วยงาน..." required>
+                    <small id="recipientScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                     <button id="copyAssigneeToRecipient" class="copy-assignee-button" type="button" disabled>ใช้ชื่อผู้รับมอบหมาย</button>
                     <datalist id="recipientList">
                         <option value="คณะวิทยาศาสตร์และเทคโนโลยี">คณะวิทยาศาสตร์และเทคโนโลยี</option>
@@ -244,7 +273,8 @@
                     <label for="sendDate">วันที่ส่งเอกสาร <span
                             style="font-size: 0.88em; font-weight: 400; color: #78716c;">(วันที่ในหนังสือ /
                             วันที่ต้นทางส่ง)</span> <span style="color: red;">*</span></label>
-                    <input id="sendDate" name="sendDate" type="date" required>
+                    <input id="sendDate" aria-describedby="sendDateScanHint" name="sendDate" type="date" required>
+                    <small id="sendDateScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                     <small class="field-desc">วันที่ระบุบนเอกสาร หรือวันที่หน่วยงานต้นทางออกหนังสือ</small>
                 </div>
 
@@ -262,7 +292,8 @@
                     <label for="deadline">วันครบกำหนด (Deadline) <span
                             style="font-size: 0.88em; font-weight: 400; color: #78716c;">(วันสุดท้ายที่ต้องดำเนินการเสร็จสิ้น)</span>
                         <span style="color: gray; font-size: 0.85em;">(ถ้ามี)</span></label>
-                    <input id="deadline" name="deadline" type="date">
+                    <input id="deadline" aria-describedby="deadlineScanHint" name="deadline" type="date">
+                    <small id="deadlineScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                     <small class="field-desc">วันกำหนดส่งงานหรือตอบกลับเอกสารนี้ (เว้นว่างไว้ได้หากไม่มีกำหนด)</small>
                 </div>
 
@@ -270,27 +301,6 @@
                 <div class="field">
                     <label for="remarks">หมายเหตุ</label>
                     <textarea id="remarks" name="remarks" placeholder="ระบุหมายเหตุเพิ่มเติม (ถ้ามี)..."></textarea>
-                </div>
-
-                <!-- แนบไฟล์เอกสาร -->
-                <div class="field">
-                    <label for="file">
-                        แนบไฟล์เอกสาร <span style="color: red;">*</span>
-                    </label>
-
-                    <label class="upload-box" for="file">
-
-                        <span id="fileText">
-                            เลือกไฟล์ หรือลากไฟล์มาวางที่นี่...
-                        </span>
-
-                        <input id="file" name="file" type="file" accept=".pdf,.docx,.jpg,.jpeg,.png,.xlsx,.pptx"
-                            required>
-                    </label>
-
-                    <small class="file-hint">
-                        รองรับไฟล์ PDF, DOCX, JPG/JPEG, PNG, XLSX และ PPTX ขนาดไม่เกิน 10 MB
-                    </small>
                 </div>
 
                 <!-- Submit -->

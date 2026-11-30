@@ -95,6 +95,11 @@
     line-height: 1.4;
 }
 
+.field-desc[hidden],
+#documentScanStatus:empty {
+    display: none;
+}
+
 .field textarea {
     min-height: 108px;
     padding: 12px 13px;
