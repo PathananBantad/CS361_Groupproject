@@ -49,7 +49,7 @@
             return;
         }
 
-        // หัวหน้าสาขา: หน้าพิจารณาเอกสารเป็นหน้าแรก (โลโก้ + เมนูแรก) และ Dashboard เป็น "ทะเบียนเอกสาร"
+        // หัวหน้าสาขาเห็นเมนูพิจารณาเอกสารถัดจากหน้าหลัก
         if (savedRole === "branch_head") {
             document.querySelectorAll("a.brand").forEach(link => { link.href = "head-reviews.html"; });
             const nav = document.querySelector(".nav-links");
@@ -61,10 +61,7 @@
                     reviewLink.textContent = "พิจารณาเอกสาร";
                 }
                 reviewLink.hidden = false;
-                nav.prepend(reviewLink);
-                nav.querySelectorAll('a[href="dashboard.html"]').forEach(link => {
-                    link.textContent = "ทะเบียนเอกสาร";
-                });
+                nav.querySelector('a[href="dashboard.html"]').after(reviewLink);
             }
         }
 
