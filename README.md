@@ -1,3 +1,7 @@
+
+# Deploy Link
+https://main.d2nnldbas98ya7.amplifyapp.com/
+
 ## Mailbox & Document Flow System(G6)
 
 ## Project Vision
