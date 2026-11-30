@@ -22,7 +22,9 @@ function syncOfficialRegistrationUI() {
     if (assigneeField) assigneeField.hidden = isOfficial;
     if (recipientField) recipientField.hidden = isOfficial;
     assigneeInput.required = !isOfficial;
+    assigneeInput.disabled = isOfficial;
     recipientInput.required = !isOfficial;
+    copyAssigneeButton.disabled = isOfficial || !assigneeInput.value.trim();
     submitText.textContent = isOfficial ? "ลงทะเบียนและส่งให้หัวหน้าสาขา" : "ลงทะเบียนเอกสาร";
 }
 
@@ -35,7 +37,7 @@ registerForm.addEventListener("reset", () => setTimeout(syncOfficialRegistration
 syncOfficialRegistrationUI();
 
 assigneeInput.addEventListener("input", () => {
-    copyAssigneeButton.disabled = !assigneeInput.value.trim();
+    copyAssigneeButton.disabled = officialInput.checked || !assigneeInput.value.trim();
 });
 copyAssigneeButton.addEventListener("click", () => {
     recipientInput.value = assigneeInput.value.trim();
@@ -43,20 +45,7 @@ copyAssigneeButton.addEventListener("click", () => {
 });
 registerForm.addEventListener("reset", () => {
     copyAssigneeButton.disabled = true;
-    setTimeout(syncOfficialState);
 });
-
-// #79 หนังสือราชการ: ไม่ระบุผู้รับมอบหมายตอนลงทะเบียน (หัวหน้าสาขาเป็นผู้เลือก)
-const officialInput = document.getElementById("isOfficial");
-const assigneeField = document.getElementById("assigneeField");
-function syncOfficialState() {
-    const official = officialInput.checked;
-    assigneeField.hidden = official;
-    assigneeInput.required = !official;
-    assigneeInput.disabled = official;
-    copyAssigneeButton.disabled = official || !assigneeInput.value.trim();
-}
-officialInput.addEventListener("change", syncOfficialState);
 
 // รายการนามสกุลไฟล์ที่ระบบรองรับ (PDF, DOCX, JPG/JPEG, PNG, XLSX, PPTX)
 const ALLOWED_EXTENSIONS = [
