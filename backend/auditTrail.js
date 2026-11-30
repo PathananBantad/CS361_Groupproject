@@ -15,6 +15,7 @@ const AUDIT_EVENTS = Object.freeze({
     FORWARD: "FORWARD",
     STATUS_CHANGE: "STATUS_CHANGE",
     DOCUMENT_CREATE: "DOCUMENT_CREATE",
+    DOCUMENT_FILE_ACCESS: "DOCUMENT_FILE_ACCESS",
     SHARE_LINK_CREATE: "SHARE_LINK_CREATE",
     SHARE_LINK_OPEN: "SHARE_LINK_OPEN",
     SHARE_LINK_REVOKE: "SHARE_LINK_REVOKE",
@@ -57,6 +58,12 @@ const AUDIT_EVENT_METADATA = Object.freeze({
         label_en: "Document Creation",
         icon: "📄",
         color: "green"
+    },
+    [AUDIT_EVENTS.DOCUMENT_FILE_ACCESS]: {
+        label_th: "การขอเปิดไฟล์เอกสาร",
+        label_en: "Document File Access Requested",
+        icon: "📎",
+        color: "blue"
     },
     [AUDIT_EVENTS.SHARE_LINK_CREATE]: {
         label_th: "การสร้างลิงก์แชร์เอกสาร",

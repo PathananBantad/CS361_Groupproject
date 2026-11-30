@@ -32,6 +32,12 @@ s3.getS3Object = async fileKey => {
     observedS3Keys.push(fileKey);
     return s3ObjectFactory(fileKey);
 };
+let observedUrlCalls = [];
+let signedUrlFactory = async (fileKey, options) => `https://bucket.s3.test/${fileKey}?expires=${options.expiresIn}`;
+s3.createDownloadUrl = async (fileKey, options) => {
+    observedUrlCalls.push({ fileKey, options });
+    return signedUrlFactory(fileKey, options);
+};
 
 const app = require("../server");
 let server;
@@ -39,6 +45,7 @@ let baseUrl;
 let currentRole = "faculty_staff";
 let queryRows = [];
 let observedQueries = [];
+let observedAuditRows = [];
 
 before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -55,8 +62,14 @@ after(async () => {
 function installDatabaseMocks(t) {
     observedQueries = [];
     observedS3Keys = [];
+    observedAuditRows = [];
+    observedUrlCalls = [];
     t.mock.method(pool, "query", async (sql, params) => {
         observedQueries.push({ sql, params });
+        if (sql.includes("INSERT INTO document_audit_trails")) {
+            observedAuditRows.push(params);
+            return [{ insertId: observedAuditRows.length }, []];
+        }
         return [queryRows, []];
     });
     t.mock.method(pool, "getConnection", async () => ({
@@ -91,6 +104,12 @@ async function getDownload(t, { authorization } = {}) {
         headers: response.headers,
         body: Buffer.from(await response.arrayBuffer())
     };
+}
+
+async function getFileUrl(t, path, { authorization = `Bearer ${validTestToken}` } = {}) {
+    installDatabaseMocks(t);
+    const response = await fetch(`${baseUrl}${path}`, { headers: { Authorization: authorization } });
+    return { status: response.status, body: await response.json() };
 }
 
 async function getDocuments(t, { authorization, query = "" } = {}) {
@@ -209,6 +228,115 @@ test("download-file rejects unauthenticated requests before querying the databas
     assert.equal(JSON.parse(body.toString()).error, "Unauthorized");
     assert.deepEqual(observedQueries, []);
     assert.deepEqual(observedS3Keys, []);
+});
+
+test("preview-url authorizes before issuing 300-second preview/download URLs and records no URL in audit", async (t) => {
+    currentRole = "faculty_staff";
+    queryRows = [{
+        id: 44,
+        owner_id: 17,
+        assignee_id: 17,
+        file_key: "documents/44/report.pdf",
+        file_name: "report.pdf",
+        file_size: 13,
+        mime_type: "application/pdf"
+    }];
+
+    const { status, body } = await getFileUrl(t, "/api/documents/44/preview-url");
+
+    assert.equal(status, 200);
+    assert.equal(body.can_preview, true);
+    assert.equal(body.preview_url, "https://bucket.s3.test/documents/44/report.pdf?expires=300");
+    assert.equal(body.download_url, "https://bucket.s3.test/documents/44/report.pdf?expires=300");
+    assert.deepEqual(observedUrlCalls.map(({ options }) => options), [
+        { disposition: "inline", fileName: "report.pdf", contentType: "application/pdf", expiresIn: 300 },
+        { disposition: "attachment", fileName: "report.pdf", contentType: "application/pdf", expiresIn: 300 }
+    ]);
+    assert.equal(observedAuditRows.length, 1);
+    assert.equal(observedAuditRows[0][4], "DOCUMENT_FILE_ACCESS");
+    assert.deepEqual(JSON.parse(observedAuditRows[0][7]), {
+        access_type: "preview_and_download_urls",
+        delivery: "presigned_url"
+    });
+    assert.doesNotMatch(JSON.stringify(observedAuditRows), /https:\/\/|X-Amz|expires=300/);
+});
+
+test("preview-url enables PDF, JPG, JPEG, and PNG previews", async (t) => {
+    currentRole = "faculty_staff";
+    const samples = [
+        ["report.pdf", "application/pdf"],
+        ["photo.jpg", "image/jpeg"],
+        ["photo.jpeg", "image/jpeg"],
+        ["scan.png", "image/png"]
+    ];
+    installDatabaseMocks(t);
+
+    for (const [fileName, mimeType] of samples) {
+        queryRows = [{
+            id: 44,
+            owner_id: 17,
+            assignee_id: 17,
+            file_key: `documents/44/${fileName}`,
+            file_name: fileName,
+            file_size: 13,
+            mime_type: mimeType
+        }];
+        const response = await fetch(`${baseUrl}/api/documents/44/preview-url`, {
+            headers: { Authorization: `Bearer ${validTestToken}` }
+        });
+        const body = await response.json();
+        assert.equal(response.status, 200, fileName);
+        assert.equal(body.can_preview, true, fileName);
+        assert.ok(body.preview_url, fileName);
+    }
+
+    assert.deepEqual(observedUrlCalls.filter(call => call.options.disposition === "inline").map(call => call.options.contentType),
+        samples.map(([, mimeType]) => mimeType));
+});
+
+test("preview-url denies unrelated faculty without signing or writing an access audit", async (t) => {
+    currentRole = "faculty_staff";
+    queryRows = [{
+        id: 44,
+        owner_id: 99,
+        assignee_id: 88,
+        file_key: "documents/44/private.pdf",
+        file_name: "private.pdf",
+        file_size: 13,
+        mime_type: "application/pdf"
+    }];
+
+    const { status } = await getFileUrl(t, "/api/documents/44/preview-url");
+
+    assert.equal(status, 403);
+    assert.deepEqual(observedUrlCalls, []);
+    assert.deepEqual(observedAuditRows, []);
+});
+
+test("preview-url uses the authenticated stream fallback and audits only the delivery mode", async (t) => {
+    currentRole = "faculty_staff";
+    queryRows = [{
+        id: 44,
+        owner_id: 17,
+        assignee_id: 17,
+        file_key: "documents/44/report.pdf",
+        file_name: "report.pdf",
+        file_size: 13,
+        mime_type: "application/pdf"
+    }];
+    signedUrlFactory = async () => { throw new Error("test signing failure"); };
+
+    const { status, body } = await getFileUrl(t, "/api/documents/44/preview-url");
+
+    assert.equal(status, 200);
+    assert.equal(body.preview_url, "/api/documents/44/preview-file");
+    assert.equal(body.download_url, "/api/documents/44/download-file");
+    assert.deepEqual(JSON.parse(observedAuditRows[0][7]), {
+        access_type: "preview_and_download_urls",
+        delivery: "authenticated_fallback"
+    });
+    assert.doesNotMatch(JSON.stringify(observedAuditRows), /test signing failure/);
+    signedUrlFactory = async (fileKey, options) => `https://bucket.s3.test/${fileKey}?expires=${options.expiresIn}`;
 });
 
 test("download-file denies unrelated faculty_staff documents without reading S3", async (t) => {

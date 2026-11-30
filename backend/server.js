@@ -296,6 +296,9 @@ const {
 } = require("./s3");
 
 const app = express();
+const {
+    requestTimingMiddleware
+} = require("./performanceMetrics");
 
 // CORS: อนุญาตเฉพาะ Origin ใน CORS_ALLOWED_ORIGINS (ค่าเริ่มต้น: Amplify + localhost) และ same-origin
 // - ไม่มี Origin header (curl, server-to-server, same-origin GET) -> ผ่าน
@@ -318,6 +321,7 @@ function isOriginAllowed(origin, req) {
     return getCorsAllowedOrigins().includes(normalized) || isSameOrigin(origin, req);
 }
 
+app.use(requestTimingMiddleware);
 app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin && !isOriginAllowed(origin, req)) {
@@ -432,6 +436,19 @@ async function checkDocumentAccess(req, document, action = "read", db = pool) {
     const forwardedByViewer = ["assign", "forward", "status"].includes(action)
         && await didOfficerForward(req, document, db);
     return { allowed: canAccessDocument({ roles, userId: req.userId, document, action, previousAssignee, forwardedByViewer }) };
+}
+
+async function auditDocumentFileAccess(req, documentId, accessType, delivery) {
+    const actor = extractServerActor(req);
+    return recordAuditEvent({
+        documentId,
+        actorUserId: actor.actorUserId,
+        actorUsername: actor.actorUsername,
+        actorRole: actor.actorRole,
+        eventType: AUDIT_EVENTS.DOCUMENT_FILE_ACCESS,
+        details: { access_type: accessType, delivery },
+        ipAddress: actor.ipAddress
+    });
 }
 
 async function didOfficerForward(req, document, db = pool) {
@@ -2710,24 +2727,30 @@ app.get(
 
             let previewUrl = null;
             let downloadUrl = null;
+            let delivery = "presigned_url";
             try {
                 if (canPreview) {
                     previewUrl = await createDownloadUrl(fileKey, {
                         disposition: "inline",
                         fileName: finalFileName,
-                        contentType: resolvedMime
+                        contentType: resolvedMime,
+                        expiresIn: 300
                     });
                 }
                 downloadUrl = await createDownloadUrl(fileKey, {
                     disposition: "attachment",
                     fileName: finalFileName,
-                    contentType: resolvedMime
+                    contentType: resolvedMime,
+                    expiresIn: 300
                 });
             } catch (s3Err) {
                 console.warn("createDownloadUrl in preview-url endpoint fallback:", s3Err.message);
                 previewUrl = `/api/documents/${id}/preview-file`;
                 downloadUrl = `/api/documents/${id}/download-file`;
+                delivery = "authenticated_fallback";
             }
+
+            await auditDocumentFileAccess(req, id, "preview_and_download_urls", delivery);
 
             res.json({
                 document_id: id,
@@ -3082,16 +3105,21 @@ app.get(
             const finalFileName = doc.file_name || extractFileNameFromKey(fileKey);
             const resolvedMime = doc.mime_type || getMimeTypeByExtension(finalFileName);
             let downloadUrl = null;
+            let delivery = "presigned_url";
             try {
                 downloadUrl = await createDownloadUrl(fileKey, {
                     disposition: "attachment",
                     fileName: finalFileName,
-                    contentType: resolvedMime
+                    contentType: resolvedMime,
+                    expiresIn: 300
                 });
             } catch (s3Err) {
                 console.warn("createDownloadUrl in download-url endpoint fallback:", s3Err.message);
                 downloadUrl = `/api/documents/${id}/download-file`;
+                delivery = "authenticated_fallback";
             }
+
+            await auditDocumentFileAccess(req, id, "download_url", delivery);
 
             res.json({
                 document_id: id,

@@ -35,6 +35,10 @@ const s3 = new S3Client({
     ...(s3Region ? { region: s3Region } : {})
 });
 
+const { timeAsync } = require("./performanceMetrics");
+const originalSend = s3.send.bind(s3);
+s3.send = (...args) => timeAsync("s3Ms", () => originalSend(...args));
+
 function getConfiguredBucketName(config = process.env) {
     const configuredBucketName = config.S3_BUCKET || config.AWS_S3_BUCKET;
     if (!configuredBucketName) {

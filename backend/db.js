@@ -91,4 +91,20 @@ const pool = dbSecretArn
     ? createSecretBackedPool(dbSecretArn)
     : mysql.createPool(poolConfig);
 
+const { timeAsync } = require("./performanceMetrics");
+for (const method of ["query", "execute"]) {
+    const original = pool[method].bind(pool);
+    pool[method] = (...args) => timeAsync("dbMs", () => original(...args));
+}
+const originalGetConnection = pool.getConnection.bind(pool);
+pool.getConnection = (...args) => timeAsync("dbMs", async () => {
+    const connection = await originalGetConnection(...args);
+    for (const method of ["query", "execute", "beginTransaction", "commit", "rollback"]) {
+        if (typeof connection[method] !== "function") continue;
+        const original = connection[method].bind(connection);
+        connection[method] = (...methodArgs) => timeAsync("dbMs", () => original(...methodArgs));
+    }
+    return connection;
+});
+
 module.exports = pool;

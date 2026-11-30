@@ -220,7 +220,8 @@ function createRequireCognitoAuth(verifierProvider = getVerifier) {
     };
 }
 
-const requireCognitoAuth = createRequireCognitoAuth();
+const { measureMiddleware } = require("./performanceMetrics");
+const requireCognitoAuth = measureMiddleware("authMs", createRequireCognitoAuth());
 
 module.exports = {
     requireCognitoAuth,
