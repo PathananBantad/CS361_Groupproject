@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="790" viewBox="0 0 1400 790" role="img" aria-labelledby="title desc">
+  <title id="title">DocuFlow V7 architecture</title><desc id="desc">Browser and Amplify frontend use Cognito and a Lambda Function URL. Lambda runs in a VPC and connects to external RDS and S3; Secrets Manager is planned only.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#53657a"/></marker><style>
+    text{font-family:Arial,sans-serif;fill:#172b4d}.title{font-size:28px;font-weight:700}.label{font-size:17px;font-weight:700}.small{font-size:13px}.box{rx:14;stroke-width:2}.line{stroke:#53657a;stroke-width:2;fill:none;marker-end:url(#arrow)}.dash{stroke-dasharray:8 7}
+  </style></defs>
+  <rect width="1400" height="790" fill="#f5f8fc"/><text x="50" y="55" class="title">DocuFlow V7 — architecture and deployment boundary</text>
+  <rect x="48" y="102" width="330" height="236" rx="20" fill="#e8f2ff" stroke="#7aa7d9" stroke-width="2"/><text x="70" y="132" class="label">Client</text>
+  <rect class="box" x="78" y="166" width="130" height="94" fill="#fff" stroke="#7aa7d9"/><text x="143" y="201" text-anchor="middle" class="label">User</text><text x="143" y="226" text-anchor="middle" class="small">Browser</text>
+  <rect class="box" x="238" y="166" width="116" height="94" fill="#fff" stroke="#7aa7d9"/><text x="296" y="199" text-anchor="middle" class="label">AWS</text><text x="296" y="223" text-anchor="middle" class="small">Amplify UI</text>
+  <rect class="box" x="78" y="280" width="276" height="42" fill="#fff" stroke="#7aa7d9"/><text x="216" y="307" text-anchor="middle" class="small">Cognito User Pool · access token</text>
+  <path class="line" d="M208 210 H236"/><text x="219" y="194" class="small">HTTPS</text><path class="line" d="M296 261 V278"/>
+
+  <rect x="434" y="102" width="380" height="236" rx="20" fill="#edf7f1" stroke="#67a987" stroke-width="2"/><text x="456" y="132" class="label">AWS API</text>
+  <rect class="box" x="466" y="176" width="146" height="100" fill="#fff" stroke="#67a987"/><text x="539" y="211" text-anchor="middle" class="label">Lambda</text><text x="539" y="237" text-anchor="middle" class="small">Function URL</text><text x="539" y="258" text-anchor="middle" class="small">Public HTTPS</text>
+  <rect class="box" x="642" y="176" width="142" height="100" fill="#fff" stroke="#67a987"/><text x="713" y="204" text-anchor="middle" class="label">Lambda API</text><text x="713" y="226" text-anchor="middle" class="small">Node.js · VPC</text><text x="713" y="246" text-anchor="middle" class="small">JWT + role checks</text><text x="713" y="266" text-anchor="middle" class="small">Share Link · Head Review</text>
+  <path class="line" d="M354 210 H464"/><text x="374" y="195" class="small">Bearer API</text><path class="line" d="M612 226 H640"/>
+
+  <rect x="862" y="102" width="490" height="236" rx="20" fill="#fff8e8" stroke="#d6aa52" stroke-width="2"/><text x="884" y="132" class="label">Data and file access</text>
+  <rect class="box" x="894" y="176" width="184" height="100" fill="#fff" stroke="#d6aa52"/><text x="986" y="209" text-anchor="middle" class="label">Amazon RDS</text><text x="986" y="235" text-anchor="middle" class="small">MySQL · external instance</text><text x="986" y="256" text-anchor="middle" class="small">Metadata / workflow / audit</text>
+  <rect class="box" x="1134" y="176" width="184" height="100" fill="#fff" stroke="#d6aa52"/><text x="1226" y="209" text-anchor="middle" class="label">Amazon S3</text><text x="1226" y="235" text-anchor="middle" class="small">Private document bucket</text><text x="1226" y="256" text-anchor="middle" class="small">Short-lived pre-signed URLs</text>
+  <path class="line" d="M784 202 H892"/><text x="808" y="186" class="small">SQL</text><path class="line" d="M784 250 C900 330 1060 330 1132 250"/><text x="926" y="317" class="small">Authorize then sign</text>
+  <path class="line" d="M354 240 C550 385 1040 385 1190 278"/><text x="592" y="370" class="small">Browser transfers file bytes directly to S3</text>
+
+  <rect x="48" y="404" width="350" height="104" rx="14" fill="#eef0ff" stroke="#9294c8" stroke-width="2"/><text x="223" y="439" text-anchor="middle" class="label">GitHub Actions · IaC / CI-CD</text><text x="223" y="466" text-anchor="middle" class="small">CI on push/PR · manual environment deploy</text><text x="223" y="489" text-anchor="middle" class="small">CloudFormation + packaged Lambda</text>
+  <rect x="466" y="404" width="318" height="104" rx="14" fill="#fff" stroke="#b7c1cc" stroke-width="2"/><text x="625" y="439" text-anchor="middle" class="label">Secrets Manager</text><text x="625" y="466" text-anchor="middle" class="small">Backend capability; not wired by current template</text><text x="625" y="489" text-anchor="middle" class="small">DB secrets currently supplied as Lambda parameters</text>
+  <path class="line dash" d="M398 455 C450 380 532 328 670 278"/><text x="462" y="363" class="small">Deploy stack / Lambda</text><path class="line dash" d="M713 276 V402"/>
+  <rect x="862" y="404" width="456" height="104" rx="14" fill="#fff" stroke="#b7c1cc" stroke-width="2"/><text x="1090" y="439" text-anchor="middle" class="label">VPC egress dependency</text><text x="1090" y="466" text-anchor="middle" class="small">Subnets / security groups are environment supplied</text><text x="1090" y="489" text-anchor="middle" class="small">NAT / endpoints not provisioned by current template</text>
+  <path class="line dash" d="M730 276 C802 320 870 356 1000 402"/>
+  <rect x="48" y="565" width="1270" height="190" rx="14" fill="#fff" stroke="#d0d7e2" stroke-width="2"/><text x="76" y="602" class="label">Security and deployment notes</text>
+  <text x="76" y="638" class="small">• Cognito tokens are validated in the API; document/role authorization runs before metadata or file access.</text>
+  <text x="76" y="667" class="small">• Share links are read-only opaque tokens stored as hashes; opening a link authorizes one document and returns a short-lived S3 URL.</text>
+  <text x="76" y="696" class="small">• RDS, Cognito, Amplify and network topology are externally managed. Verify deployed account/region before claiming parity with this target diagram.</text>
+  <text x="76" y="725" class="small">• GitHub Actions runs CI on pushes/PRs; manual deployment validates account/environment, then deploys the CloudFormation stack and Lambda package.</text>
+</svg>
