@@ -16,12 +16,116 @@ const officialInput = document.getElementById("isOfficial");
 const docNoInput = document.getElementById("docNo");
 const assigneeField = document.getElementById("assigneeField");
 const recipientField = document.getElementById("recipientField");
+const senderSuggestionStoragePrefix = "docuflow_registration_sender_suggestions";
+const maxSenderSuggestions = 10;
+const senderSuggestionFields = [
+    {
+        input: document.getElementById("senderDept"),
+        list: document.getElementById("senderDepartmentSuggestions"),
+        storageField: "departments"
+    },
+    {
+        input: document.getElementById("senderName"),
+        list: document.getElementById("senderNameSuggestions"),
+        storageField: "senders"
+    }
+];
 
 const subjectInput = document.getElementById("subject");
 const documentTypeInput = document.getElementById("documentType");
 const documentTypeSuggestionHint = document.getElementById("documentTypeSuggestionHint");
 let documentTypeManuallyEdited = false;
 let lastSuggestedDocumentType = "";
+
+function getSenderSuggestionStorageKey() {
+    try {
+        const username = (window.localStorage.getItem("docuflow_user") || "").trim();
+        return username ? `${senderSuggestionStoragePrefix}:${encodeURIComponent(username)}` : "";
+    } catch (error) {
+        console.warn("Unable to access saved sender suggestions in browser storage.", error);
+        return "";
+    }
+}
+
+function normalizeSenderSuggestionEntries(entries) {
+    if (!Array.isArray(entries)) return [];
+    return entries.filter(entry =>
+        entry &&
+        typeof entry.value === "string" &&
+        entry.value.trim() &&
+        Number.isSafeInteger(entry.count) &&
+        entry.count > 0 &&
+        Number.isFinite(entry.lastUsed)
+    );
+}
+
+function readSenderSuggestions() {
+    const storageKey = getSenderSuggestionStorageKey();
+    if (!storageKey) return { departments: [], senders: [] };
+
+    try {
+        const saved = JSON.parse(window.localStorage.getItem(storageKey) || "{}");
+        if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+            throw new TypeError("Saved sender suggestions have an invalid format.");
+        }
+        return {
+            departments: normalizeSenderSuggestionEntries(saved.departments),
+            senders: normalizeSenderSuggestionEntries(saved.senders)
+        };
+    } catch (error) {
+        console.warn("Unable to read saved sender suggestions from browser storage.", error);
+        return { departments: [], senders: [] };
+    }
+}
+
+function renderSenderSuggestions(suggestions = readSenderSuggestions()) {
+    for (const { list, storageField } of senderSuggestionFields) {
+        if (!list) continue;
+        list.replaceChildren(...suggestions[storageField]
+            .slice(0, maxSenderSuggestions)
+            .map(({ value }) => {
+                const option = document.createElement("option");
+                option.value = value;
+                return option;
+            }));
+    }
+}
+
+function addSenderSuggestion(entries, value) {
+    const normalizedValue = value.trim();
+    if (!normalizedValue) return entries;
+
+    const existing = entries.find(entry => entry.value.toLowerCase() === normalizedValue.toLowerCase());
+    if (existing) {
+        existing.count += 1;
+        existing.lastUsed = Date.now();
+    } else {
+        entries.push({ value: normalizedValue, count: 1, lastUsed: Date.now() });
+    }
+
+    return entries
+        .sort((left, right) => right.count - left.count || right.lastUsed - left.lastUsed)
+        .slice(0, maxSenderSuggestions);
+}
+
+function rememberSenderSuggestions(department, sender) {
+    const storageKey = getSenderSuggestionStorageKey();
+    if (!storageKey) return;
+
+    const suggestions = readSenderSuggestions();
+    suggestions.departments = addSenderSuggestion(suggestions.departments, department);
+    suggestions.senders = addSenderSuggestion(suggestions.senders, sender);
+
+    try {
+        window.localStorage.setItem(storageKey, JSON.stringify(suggestions));
+        renderSenderSuggestions(suggestions);
+    } catch (error) {
+        console.warn("Unable to save sender suggestions in browser storage.", error);
+    }
+}
+
+renderSenderSuggestions();
+
 function syncDocumentTypeSuggestion() {
     if (documentTypeManuallyEdited) return;
 
@@ -465,6 +569,7 @@ registerForm.addEventListener("submit", async (event) => {
             }
         }
 
+        rememberSenderSuggestions(senderDept, senderName);
         alert(`✓ ลงทะเบียนเอกสารสำเร็จ!\n\nเลขอ้างอิงระบบ: ${docData.reference_no}\nประเภทเอกสาร: ${docData.document_type}\nไฟล์แนบ: ${file ? file.name : '-'}${docData.review_state === "PENDING" ? "\n\nส่งให้หัวหน้าสาขาพิจารณาแล้ว" : ""}`);
 
         // Reset แบบฟอร์ม

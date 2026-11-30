@@ -1,6 +1,6 @@
 # Final Report Contribution — Pathanan Bantad
 
-Draft material for the shared V7 final report (#86), based on the current repository state as of 2026-11-30. This is a contribution section, not a claim that deployment or performance acceptance has passed.
+Draft material for the shared V7 final report (#86), based on the current repository state as of 2026-12-01. This is a contribution section, not a claim that deployment or performance acceptance has passed.
 
 ## Architecture and delivery
 
@@ -13,6 +13,19 @@ Infrastructure automation is represented by CloudFormation templates and `script
 The V6 benchmark plan defines the Inbox and file-open critical paths, synthetic 1,000/5,000 document datasets, 100 KB/1 MB/5 MB files, roles, 1/10/50 virtual users and three repetitions. Opt-in server timing records only route/status and numeric auth, DB, S3 and total durations. The k6 runner and timing instrumentation exist in the working tree. No baseline or after numbers are available yet because an isolated deployment, synthetic seeded data, short-lived test tokens, k6 execution and CloudWatch windows have not been recorded. See [performance plan](../v6/performance-plan.md).
 
 The main modeled cost action is direct S3 file delivery using pre-signed URLs (#91), which is expected to reduce Lambda compute time for large files and can avoid NAT processing where the old path routed those bytes through NAT. Dollar savings are not yet measured. The RDS size, NAT topology, S3 volume and billing data are external inputs, so the accompanying cost model is conditional and must be recalculated in AWS Pricing Calculator. See [cost analysis](../v6/cost-analysis.md).
+
+## Automatic document type suggestions: Rule-based vs. AWS Comprehend
+
+The registration form currently suggests a document type from Thai subject keywords using the browser-side [registration rules](../../frontend/js/document-type-suggestion-config.js). This is deterministic, can be updated without model training, and adds no AWS inference charge. Its accuracy has not yet been measured; report it as the number of correct predictions divided by the number of labeled test titles after the planned evaluation.
+
+Amazon Comprehend Custom Classification is not a directly comparable option for this Thai-language workflow: AWS lists German, English, Spanish, French, Italian, and Portuguese for plain-text custom classification, but not Thai. Therefore, a Thai accuracy result for Comprehend is not available and should not be inferred from its supported-language models.
+
+| Approach | Accuracy for Thai registration titles | Cost |
+| --- | --- | --- |
+| Rule-based keyword suggestions | To be measured against the labeled Thai test set. Rules are transparent and predictable, but do not understand context beyond configured keywords. | No additional AWS training or per-request inference charge; classification runs in the browser. |
+| Amazon Comprehend Custom Classification | Not applicable to Thai titles based on AWS's currently listed custom-classification languages. A valid comparison would require Thai support or a separately validated translation/classification pipeline. | For supported languages, AWS lists asynchronous inference at $0.0005 per 100-character unit (minimum 300 characters per request), model training at $3/hour, and model management at $0.50/month. Custom Classification is not included in the listed free tier. Rates vary by region; verify with AWS Pricing Calculator before estimating a deployment. |
+
+Sources checked 2026-12-01: [AWS Comprehend supported languages](https://docs.aws.amazon.com/comprehend/latest/dg/supported-languages.html) and [AWS Comprehend pricing](https://aws.amazon.com/comprehend/pricing/). These are a capability and cost comparison, not measured accuracy or savings; add the Rule-based test result after the planned evaluation.
 
 ## Decisions and scope
 

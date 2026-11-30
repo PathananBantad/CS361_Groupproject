@@ -213,15 +213,18 @@
                 <!-- ข้อมูลหน่วยงานผู้ส่ง -->
                 <div class="field">
                     <label for="senderDept">หน่วยงานผู้ส่ง <span style="color: red;">*</span></label>
-                    <input id="senderDept" aria-describedby="senderDeptScanHint" name="senderDept" type="text" placeholder="ระบุหน่วยงานที่ส่งมา..." required>
+                    <input id="senderDept" aria-describedby="senderDeptScanHint senderSuggestionsHint" name="senderDept" type="text" list="senderDepartmentSuggestions" placeholder="ระบุหน่วยงานที่ส่งมา..." required>
+                    <datalist id="senderDepartmentSuggestions"></datalist>
                     <small id="senderDeptScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
                 <!-- ชื่อผู้ส่ง -->
                 <div class="field">
                     <label for="senderName">ชื่อผู้ส่ง <span style="color: red;">*</span></label>
-                    <input id="senderName" aria-describedby="senderNameScanHint" name="senderName" type="text" placeholder="ระบุชื่อผู้ส่ง..." required>
+                    <input id="senderName" aria-describedby="senderNameScanHint senderSuggestionsHint" name="senderName" type="text" list="senderNameSuggestions" placeholder="ระบุชื่อผู้ส่ง..." required>
+                    <datalist id="senderNameSuggestions"></datalist>
                     <small id="senderNameScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
+                    <small id="senderSuggestionsHint" class="field-desc">แนะนำจากข้อมูลที่ใช้ลงทะเบียนบ่อย เก็บไว้ในเบราว์เซอร์นี้แยกตามบัญชีผู้ใช้</small>
                 </div>
 
                 <!-- ช่องทางติดต่อผู้ส่ง -->
