@@ -192,6 +192,7 @@
                         </select>
                     </div>
                     <small id="documentTypeScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
+                    <small id="documentTypeSuggestionHint" class="field-desc" hidden aria-live="polite"></small>
                 </div>
 
                 <!-- เลขที่หนังสือ -->
@@ -201,13 +202,6 @@
                     <small id="docNoScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
-                <div class="field official-register-option">
-                    <label class="official-register-label" for="isOfficial">
-                        <input id="isOfficial" name="isOfficial" type="checkbox">
-                        <span>หนังสือราชการ — ส่งให้หัวหน้าสาขาเลือกผู้รับก่อน</span>
-                    </label>
-                    <small class="field-desc">ระบบเลือก checkbox ให้อัตโนมัติเมื่อเลขที่หนังสือขึ้นต้นด้วย “อว” และสามารถเปลี่ยนการเลือกได้</small>
-                </div>
 
                 <!-- เรื่อง -->
                 <div class="field">
@@ -328,6 +322,8 @@
     <script src="../js/cognito-config.js"></script>
     <script src="../js/navbar-profile.js"></script>
     <script src="../js/register.js"></script>
+    <script src="../js/document-type-suggestion-config.js"></script>
+    
 
 </body>
 

@@ -17,6 +17,47 @@ const docNoInput = document.getElementById("docNo");
 const assigneeField = document.getElementById("assigneeField");
 const recipientField = document.getElementById("recipientField");
 
+const subjectInput = document.getElementById("subject");
+const documentTypeInput = document.getElementById("documentType");
+const documentTypeSuggestionHint = document.getElementById("documentTypeSuggestionHint");
+let documentTypeManuallyEdited = false;
+let lastSuggestedDocumentType = "";
+function syncDocumentTypeSuggestion() {
+    if (documentTypeManuallyEdited) return;
+
+    const suggestion = window.DocuFlowSuggestDocumentType?.(subjectInput.value) || "";
+    if (!suggestion) {
+        if (lastSuggestedDocumentType && documentTypeInput.value === lastSuggestedDocumentType) {
+            documentTypeInput.value = "";
+        }
+        lastSuggestedDocumentType = "";
+        documentTypeSuggestionHint.hidden = true;
+        return;
+    }
+
+    documentTypeInput.value = suggestion;
+    lastSuggestedDocumentType = suggestion;
+    const label = documentTypeInput.selectedOptions[0]?.textContent.trim() || suggestion;
+    documentTypeSuggestionHint.textContent = `แนะนำอัตโนมัติ: ${label} (แก้ไขได้)`;
+    documentTypeSuggestionHint.hidden = false;
+}
+
+subjectInput.addEventListener("input", syncDocumentTypeSuggestion);
+documentTypeInput.addEventListener("change", () => {
+    documentTypeManuallyEdited = true;
+    lastSuggestedDocumentType = "";
+    documentTypeSuggestionHint.hidden = true;
+});
+registerForm.addEventListener("reset", () => {
+    setTimeout(() => {
+        documentTypeManuallyEdited = false;
+        lastSuggestedDocumentType = "";
+        documentTypeSuggestionHint.hidden = true;
+    }, 0);
+});
+
+
+
 function syncOfficialRegistrationUI() {
     const isOfficial = Boolean(officialInput?.checked);
     if (assigneeField) assigneeField.hidden = isOfficial;
@@ -131,6 +172,10 @@ let activeScan;
 for (const { input, hint } of scanFields) {
     input.addEventListener("input", () => {
         hint.hidden = true;
+            if (input === documentTypeInput) {
+                lastSuggestedDocumentType = "";
+                documentTypeSuggestionHint.hidden = true;
+            }
     });
 }
 
