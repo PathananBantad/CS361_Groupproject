@@ -52,7 +52,8 @@
 ========================= */
 
 .registry-filters,
-.status-filters {
+.status-filters,
+.official-review-filters {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
@@ -67,6 +68,15 @@
     flex-basis: 100%;
     min-width: 0;
 }
+
+.official-review-filters { flex-basis: 100%; min-width: 0; }
+.official-review-filters [data-review-count] {
+    display: inline-grid; place-items: center; min-width: 1.45em; height: 1.45em;
+    margin-left: 4px; padding: 0 3px; border-radius: 999px; background: rgba(125, 22, 52, .12);
+    font-size: .78em;
+}
+.official-review-filters .status-filter.active [data-review-count] { background: rgba(255,255,255,.2); }
+
 
 .status-filter {
     border: 1px solid #ddbdb8;

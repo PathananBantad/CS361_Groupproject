@@ -201,6 +201,14 @@
                     <small id="docNoScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>
                 </div>
 
+                <div class="field official-register-option">
+                    <label class="official-register-label" for="isOfficial">
+                        <input id="isOfficial" name="isOfficial" type="checkbox">
+                        <span>หนังสือราชการ — ส่งให้หัวหน้าสาขาเลือกผู้รับก่อน</span>
+                    </label>
+                    <small class="field-desc">ระบบเลือก checkbox ให้อัตโนมัติเมื่อเลขที่หนังสือขึ้นต้นด้วย “อว” และสามารถเปลี่ยนการเลือกได้</small>
+                </div>
+
                 <!-- เรื่อง -->
                 <div class="field">
                     <label for="subject">เรื่อง <span style="color: red;">*</span></label>
@@ -254,7 +262,7 @@
                 </div>
 
                 <!-- ข้อมูลผู้รับ -->
-                <div class="field">
+                <div class="field" id="recipientField">
                     <label for="recipient">หน่วยงานผู้รับ / ชื่อผู้รับ <span style="color: red;">*</span></label>
                     <input id="recipient" aria-describedby="recipientScanHint" name="recipient" type="text" list="recipientList" placeholder="ระบุผู้รับหรือหน่วยงาน..." required>
                     <small id="recipientScanHint" class="field-desc" hidden>อ่านจากเอกสาร</small>

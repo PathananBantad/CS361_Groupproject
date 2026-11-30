@@ -1309,3 +1309,7 @@ dialog.document-modal::backdrop {
     outline: 2px solid #7d203b;
     outline-offset: 2px;
 }
+.official-review-card > p { margin: 8px 0; }
+.official-review-card button { margin-top: 10px; }
+.official-review-card button:disabled { opacity: .55; cursor: wait; }
+.official-review-card textarea { margin-top: 6px; }
