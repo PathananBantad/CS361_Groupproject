@@ -23,6 +23,7 @@
     let modalReceiveDate = null;
     let modalDeadline = null;
     let modalRemarks = null;
+    let pinButton = null;
 
     // V3 Workflow & Action Elements
     let workflowStepper = null;
@@ -81,6 +82,18 @@
         modalReceiveDate = document.getElementById("modalReceiveDate");
         modalDeadline = document.getElementById("modalDeadline");
         modalRemarks = document.getElementById("modalRemarks");
+
+        const detailsTitle = document.querySelector("#documentModal .modal-details-card .details-section-title");
+        if (detailsTitle && !document.getElementById("modalPinButton")) {
+            pinButton = document.createElement("button");
+            pinButton.type = "button";
+            pinButton.id = "modalPinButton";
+            pinButton.className = "modal-pin-button";
+            pinButton.addEventListener("click", toggleDocumentPin);
+            detailsTitle.appendChild(pinButton);
+        } else {
+            pinButton = document.getElementById("modalPinButton");
+        }
 
         // V3 Workflow DOM Elements
         workflowStepper = document.getElementById("workflowStepper");
@@ -419,6 +432,43 @@
         }
         const base = window.API_BASE_URL || "https://utvhg6d6o3.execute-api.us-east-1.amazonaws.com";
         return base.endsWith("/api") ? base : `${base}/api`;
+    }
+
+    function updatePinButton(doc) {
+        if (!pinButton) return;
+        const pinned = doc?.is_pinned === true || doc?.is_pinned === 1 || doc?.is_pinned === "1";
+        pinButton.hidden = doc?.permissions?.pin !== true;
+        pinButton.disabled = false;
+        pinButton.textContent = pinned ? "★ ปักดาวแล้ว" : "☆ ปักดาว";
+        pinButton.setAttribute("aria-pressed", String(pinned));
+        pinButton.title = pinned ? "เลิกปักดาวเอกสารนี้" : "ปักดาวเอกสารนี้";
+    }
+
+    async function toggleDocumentPin() {
+        const doc = currentActiveDoc;
+        if (!doc || doc.permissions?.pin !== true || !pinButton) return;
+        const pinned = doc.is_pinned === true || doc.is_pinned === 1 || doc.is_pinned === "1";
+        pinButton.disabled = true;
+        try {
+            const response = await window.apiFetch(
+                `${getApiBaseUrl()}/documents/${encodeURIComponent(doc.id)}/pin`,
+                { method: pinned ? "DELETE" : "PUT" }
+            );
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const message = body.code === "FORBIDDEN" ? "คุณไม่มีสิทธิ์ปักดาวเอกสารนี้" : (body.error || "บันทึกการปักดาวไม่สำเร็จ");
+                showAlert(message, "error", "ปักดาวไม่สำเร็จ");
+                pinButton.disabled = false;
+                return;
+            }
+            doc.is_pinned = body.is_pinned === true;
+            updatePinButton(doc);
+            if (window.fetchDocuments) await window.fetchDocuments();
+            showAlert(doc.is_pinned ? "เพิ่มเอกสารไว้ในรายการปักดาวแล้ว" : "นำเอกสารออกจากรายการปักดาวแล้ว", "success", "บันทึกสำเร็จ");
+        } catch (error) {
+            pinButton.disabled = false;
+            showAlert(error.message || "เชื่อมต่อเพื่อบันทึกการปักดาวไม่ได้", "error", "ปักดาวไม่สำเร็จ");
+        }
     }
 
     // Helper ดึงสิทธิ์ปัจจุบัน
@@ -1037,6 +1087,92 @@
         if (deadlineButton) deadlineButton.hidden = true;
     }
 
+    function renderOfficialReview(doc, reviewState, headReview) {
+        const card = document.getElementById("modalHeadReview");
+        if (!card) return;
+        const state = String(reviewState || "").toUpperCase();
+        const flag = doc.is_official ?? doc.raw?.is_official;
+        const isOfficial = flag === true || flag === 1 || flag === "1";
+        const pendingFlow = isOfficial && state !== "DONE";
+        const standardWorkflow = document.getElementById("standardStatusWorkflow");
+        const assignSection = document.getElementById("assignSection");
+        const shareLinks = document.getElementById("documentShareLinks");
+        const forwardHost = document.getElementById("forwardSectionContainer");
+        if (standardWorkflow) standardWorkflow.hidden = pendingFlow;
+        if (assignSection) assignSection.hidden = pendingFlow;
+        if (pendingFlow) {
+            shareLinks?.replaceChildren();
+            forwardHost?.replaceChildren();
+        }
+
+        if (!isOfficial) {
+            const legacyNote = window.DocuFlowInbox?.headNote(doc) || "";
+            card.hidden = !legacyNote;
+            document.getElementById("modalHeadReviewState").textContent = "หมายเหตุจากหัวหน้าสาขา";
+            document.getElementById("modalHeadDirective").hidden = true;
+            document.getElementById("modalHeadReturned").hidden = true;
+            document.getElementById("modalHeadReviewNote").textContent = legacyNote;
+            return;
+        }
+
+        card.hidden = false;
+        const stateLabels = { PENDING: "รอหัวหน้าสาขาพิจารณา", DIRECTED: "รอสารบรรณแจกจ่าย", RETURNED: "ถูกส่งกลับให้แก้ไข", DONE: "แจกจ่ายแล้ว" };
+        document.getElementById("modalHeadReviewState").textContent = stateLabels[state] || "สถานะการพิจารณา: -";
+        const directive = document.getElementById("modalHeadDirective");
+        const returned = document.getElementById("modalHeadReturned");
+        directive.hidden = state !== "DIRECTED" && state !== "DONE";
+        returned.hidden = state !== "RETURNED";
+        document.getElementById("modalHeadReviewAssignee").textContent = headReview?.assignee_name || headReview?.assignee_id || "-";
+        document.getElementById("modalHeadReviewNote").textContent = headReview?.note || "-";
+        document.getElementById("modalHeadReviewReason").textContent = headReview?.reason || "-";
+
+        const distribute = document.getElementById("modalDistributeButton");
+        if (distribute) {
+            distribute.textContent = `แจกจ่ายให้ ${headReview?.assignee_name || "ผู้รับตามคำสั่ง"}`;
+            distribute.disabled = state !== "DIRECTED" || !headReview?.assignee_id;
+            distribute.onclick = async () => {
+                if (distribute.disabled) return;
+                distribute.disabled = true;
+                try {
+                    const response = await window.apiFetch(`${getApiBaseUrl()}/documents/${encodeURIComponent(doc.id)}/assign`, {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ assignee_id: headReview.assignee_id })
+                    });
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(result.error || result.code || `แจกจ่ายไม่สำเร็จ (${response.status})`);
+                    await openDocumentModal(doc.id);
+                    window.fetchDocuments?.();
+                } catch (error) {
+                    showAlert(error.message, "error", "แจกจ่ายเอกสารไม่สำเร็จ");
+                    distribute.disabled = false;
+                }
+            };
+        }
+
+        const resubmit = document.getElementById("modalResubmitButton");
+        if (resubmit) {
+            resubmit.disabled = state !== "RETURNED";
+            resubmit.onclick = async () => {
+                if (resubmit.disabled) return;
+                resubmit.disabled = true;
+                const note = document.getElementById("modalResubmitNote").value.trim();
+                try {
+                    const response = await window.apiFetch(`${getApiBaseUrl()}/documents/${encodeURIComponent(doc.id)}/resubmit`, {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(note ? { note } : {})
+                    });
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(result.error || result.code || `ส่งเอกสารอีกครั้งไม่สำเร็จ (${response.status})`);
+                    await openDocumentModal(doc.id);
+                    window.fetchDocuments?.();
+                } catch (error) {
+                    showAlert(error.message, "error", "ส่งเอกสารอีกครั้งไม่สำเร็จ");
+                    resubmit.disabled = false;
+                }
+            };
+        }
+    }
+
     async function openDocumentModal(docOrId) {
         if (!window.getDocuFlowAuthToken() || !getCurrentAuth(null).hasPermission) {
             window.location.replace("login.html");
@@ -1063,17 +1199,23 @@
         if (request !== openRequest) return;
 
         if ([getCurrentAuth(null).role, getCurrentAuth(doc).role].includes("branch_head")) {
-            doc.permissions = {};
+            // คงสิทธิ์ปักดาวตาม API ไว้ แต่ไม่เปิด workflow actions ของหัวหน้าสาขาใน modal นี้
+            doc.permissions = { pin: doc.permissions?.pin === true };
         }
         currentActiveDoc = doc;
         const auth = getCurrentAuth(doc);
         const permissions = doc.permissions || {};
-        window.DocuFlowShareLinks?.mount(document.getElementById("documentShareLinks"), doc);
+        updatePinButton(doc);
+        const officialFlag = doc.is_official ?? doc.raw?.is_official;
+        const isOfficial = officialFlag === true || officialFlag === 1 || officialFlag === "1";
+        const reviewState = String(doc.review_state || doc.raw?.review_state || "").toUpperCase();
+        const isOfficialFlowOpen = isOfficial && reviewState !== "DONE";
+        const headReview = doc.head_review || doc.raw?.head_review || null;
+        if (!isOfficialFlowOpen) window.DocuFlowShareLinks?.mount(document.getElementById("documentShareLinks"), doc);
         const forwardHost = document.getElementById("forwardSectionContainer");
         forwardHost?.replaceChildren();
-        const officialGate = Boolean(Number(doc.is_official || 0)) &&
-            ["PENDING", "RETURNED", "DIRECTED"].includes(doc.review_state);
-        if (window.DocuFlowAssignment) {
+        const officialGate = isOfficial && ["PENDING", "RETURNED", "DIRECTED"].includes(reviewState);
+        if (window.DocuFlowAssignment && !officialGate) {
             window.DocuFlowAssignment.mount(doc, {
                 // #79 หนังสือราชการที่ยังไม่แจกจ่าย: ใช้แผงขั้นหัวหน้าสาขาแทนฟอร์มส่งต่อ
                 actionHost: permissions.forward === true && !officialGate ? null : forwardHost,
@@ -1097,6 +1239,7 @@
 
         // Render Workflow UI & Load Audit History (Task 6 & 7)
         renderWorkflowUI(doc.rawStatus || doc.status || "Received", auth);
+        renderOfficialReview(doc, reviewState, headReview);
         loadStatusHistory(doc.id);
 
         if (modalDocNumber) modalDocNumber.textContent = doc.number || doc.document_number || "-";
@@ -1142,13 +1285,6 @@
                     <p>กำลังเตรียมการแสดงตัวอย่างเอกสาร...</p>
                 </div>
             `;
-        }
-
-        const headReview = document.getElementById("modalHeadReview");
-        if (headReview) {
-            const note = window.DocuFlowInbox?.headNote(doc) || "";
-            document.getElementById("modalHeadReviewNote").textContent = note;
-            headReview.hidden = !note;
         }
 
         // 3. แสดง Modal

@@ -57,8 +57,7 @@ if (togglePassword && passwordInput) {
 function navigateToDashboard() {
     const role = (localStorage.getItem("docuflow_role") || "").toLowerCase().trim();
     const page = role === "branch_head" ? "head-reviews.html" : "dashboard.html";
-    const target = window.location.pathname.startsWith("/html/") ? page : `/html/${page}`;
-    window.location.href = target;
+    window.location.href = `/html/${page}`;
 }
 
 // เข้าสู่ระบบด้วย AWS Cognito

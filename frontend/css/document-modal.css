@@ -183,6 +183,23 @@ dialog.document-modal::backdrop {
     gap: 8px;
 }
 
+.modal-pin-button {
+    margin-left: auto;
+    padding: 5px 10px;
+    border: 1px solid #e4c98f;
+    border-radius: 999px;
+    background: #fffaf0;
+    color: #875809;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.modal-pin-button:disabled {
+    cursor: wait;
+    opacity: .65;
+}
+
 .modal-meta-grid {
     display: flex;
     flex-direction: column;
@@ -1309,3 +1326,7 @@ dialog.document-modal::backdrop {
     outline: 2px solid #7d203b;
     outline-offset: 2px;
 }
+.official-review-card > p { margin: 8px 0; }
+.official-review-card button { margin-top: 10px; }
+.official-review-card button:disabled { opacity: .55; cursor: wait; }
+.official-review-card textarea { margin-top: 6px; }

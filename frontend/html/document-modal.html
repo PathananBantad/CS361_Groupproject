@@ -73,7 +73,7 @@
             <!-- คอลัมน์ซ้าย: จัดการสถานะ, รายละเอียดเอกสาร, ประวัติ Workflow -->
             <div class="modal-left-col">
                 <!-- 1. ส่วนจัดการเปลี่ยนสถานะเอกสารตาม Workflow V3 -->
-                <section class="modal-workflow-card">
+                <section class="modal-workflow-card" id="standardStatusWorkflow">
                     <div class="details-section-title">
                         <span aria-hidden="true">🔄</span> จัดการสถานะเอกสาร
                     </div>
@@ -212,9 +212,20 @@
                         <div class="history-loading">กำลังโหลดประวัติการเปลี่ยนสถานะ...</div>
                     </div>
                 </section>
-                <section class="modal-workflow-card" id="modalHeadReview" hidden>
-                    <h3 class="details-section-title">หมายเหตุจากหัวหน้าสาขา</h3>
-                    <p class="modal-head-review-note" id="modalHeadReviewNote"></p>
+                <section class="modal-workflow-card official-review-card" id="modalHeadReview" hidden>
+                    <h3 class="details-section-title">คำสั่งหัวหน้าสาขา</h3>
+                    <p class="official-review-state" id="modalHeadReviewState"></p>
+                    <div id="modalHeadDirective" hidden>
+                        <p>ผู้รับ: <strong id="modalHeadReviewAssignee">-</strong></p>
+                        <p>หมายเหตุ: <span class="modal-head-review-note" id="modalHeadReviewNote">-</span></p>
+                        <button type="button" class="btn-workflow-primary" id="modalDistributeButton">แจกจ่ายให้ผู้รับตามคำสั่ง</button>
+                    </div>
+                    <div id="modalHeadReturned" hidden>
+                        <p>เหตุผลที่ส่งกลับ: <span class="modal-head-review-note" id="modalHeadReviewReason">-</span></p>
+                        <label class="status-input-label" for="modalResubmitNote">สิ่งที่แก้ไข</label>
+                        <textarea id="modalResubmitNote" class="status-remarks-input" rows="3" maxlength="1000" placeholder="อธิบายสิ่งที่แก้ไข (ถ้ามี)"></textarea>
+                        <button type="button" class="btn-workflow-primary" id="modalResubmitButton">ส่งอีกครั้ง</button>
+                    </div>
                 </section>
                 <div id="forwardSectionContainer"></div>
                 <div id="documentShareLinks"></div>

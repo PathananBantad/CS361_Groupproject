@@ -830,8 +830,16 @@
     box-shadow: 0 5px 14px rgba(0, 0, 0, .1);
 }
 
+.review-filter {
+    color: var(--wine);
+    border-color: #ddbdb8;
+    background: rgba(255, 249, 243, .72);
+}
+
 .review-filter.active {
     color: #ffffff;
+    border-color: var(--wine);
+    background: var(--wine);
 }
 
 .review-filter.active .review-count {
@@ -843,15 +851,12 @@
     outline-offset: 2px;
 }
 
-.review-pending { color: #a15c07; }
-.review-directed { color: #1d4ed8; }
-.review-returned { color: #b91c1c; }
-.review-done { color: #15803d; }
-
-.review-filter.review-pending.active { background: #a15c07; }
-.review-filter.review-directed.active { background: #1d4ed8; }
-.review-filter.review-returned.active { background: #b91c1c; }
-.review-filter.review-done.active { background: #15803d; }
+.review-pending,
+.review-directed,
+.review-returned,
+.review-done {
+    color: var(--wine);
+}
 
 .review-badge {
     display: inline-flex;

@@ -26,6 +26,7 @@ let currentFilters = new Set(["all"]);
 // เอกสารที่ส่งต่อให้คนอื่นแล้ว: ซ่อนจากรายการหลัก แสดงเฉพาะเมื่อเปิดแท็บ "ส่งต่อแล้ว"
 const FORWARDED_TAB_ROLES = ["faculty_staff", "responsible_person", "branch_head"];
 let showForwarded = false;
+let inboxGroupFilter = "all";
 let selectedUrgency = "";
 let sortKey = null;
 let sortDirection = 1;
@@ -144,6 +145,8 @@ function updateRoleUI() {
 async function fetchDocuments() {
     const params = new URLSearchParams();
     if (!document.getElementById("inboxSortControl").hidden) params.set("sort", inboxSort.value);
+    if (inboxGroupFilter === "action" || inboxGroupFilter === "info") params.set("group", inboxGroupFilter);
+    if (inboxGroupFilter === "pinned") params.set("pinned", "1");
 
     const apiBase = getApiBaseUrl();
     if (!window.getDocuFlowAuthToken()) {
@@ -270,6 +273,7 @@ async function fetchDocuments() {
                 // #79 ขั้นหัวหน้าสาขาของหนังสือราชการ (null = เอกสารทั่วไป)
                 viewerForwarded: row.viewer_forwarded === true || row.viewer_forwarded === 1,
                 reviewState: Number(row.is_official || 0) === 1 || row.is_official === true ? (row.review_state || null) : null,
+                isOfficial: row.is_official === true || row.is_official === 1 || row.is_official === "1",
                 headReview: row.head_review || null,
                 receivedDateKey: dateOnly(row.receive_date || row.received_at || row.created_at),
                 remarks: row.remarks || "-",
@@ -406,6 +410,34 @@ function syncForwardedToggle() {
     toggle.hidden = !usesForwardedTab();
     toggle.classList.toggle("active", showForwarded);
     toggle.setAttribute("aria-pressed", String(showForwarded));
+}
+
+function mountInboxGroupFilters() {
+    const filters = document.querySelector(".registry-filters");
+    if (!filters || document.getElementById("inboxGroupFilters")) return;
+
+    const group = document.createElement("div");
+    group.id = "inboxGroupFilters";
+    group.className = "status-filters inbox-group-filters";
+    group.setAttribute("role", "tablist");
+    group.setAttribute("aria-label", "กรองกองเอกสารสำคัญ");
+    group.hidden = !["faculty_staff", "responsible_person"].includes(currentRole);
+    group.innerHTML = [
+        ["all", "ทั้งหมด"], ["action", "ต้องดำเนินการ"], ["info", "เพื่อทราบ"], ["pinned", "ปักดาว"]
+    ].map(([value, label]) => `<button type="button" class="status-filter${value === inboxGroupFilter ? " active" : ""}" data-inbox-view="${value}" role="tab" aria-selected="${value === inboxGroupFilter}">${label}</button>`).join("");
+    filters.appendChild(group);
+    group.addEventListener("click", event => {
+        const button = event.target.closest("[data-inbox-view]");
+        if (!button || button.dataset.inboxView === inboxGroupFilter) return;
+        inboxGroupFilter = button.dataset.inboxView;
+        localStorage.setItem(`docuflow_inbox_group:${currentRole}:${(currentUsername || "").trim().toLowerCase()}`, inboxGroupFilter);
+        group.querySelectorAll("[data-inbox-view]").forEach(item => {
+            const active = item === button;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-selected", String(active));
+        });
+        fetchDocuments();
+    });
 }
 
 function render() {
@@ -816,6 +848,7 @@ document.getElementById("forwardedToggle")?.addEventListener("click", () => {
     render();
 });
 
+
 /* =====================================================
    ESCAPE HTML HELPER
 ===================================================== */
@@ -868,6 +901,9 @@ function initializeDashboard() {
     if (["branch_head", "admin"].includes(savedRole)) void loadHeadPendingCount();
     document.getElementById("inboxSortControl").hidden = !["faculty_staff", "responsible_person"].includes(savedRole);
     currentUsername = savedUser || "-";
+    const inboxGroupKey = `docuflow_inbox_group:${currentRole}:${(currentUsername || "").trim().toLowerCase()}`;
+    const savedInboxGroup = localStorage.getItem(inboxGroupKey);
+    if (["all", "action", "info", "pinned"].includes(savedInboxGroup)) inboxGroupFilter = savedInboxGroup;
 
     // รองรับการส่งคำค้นหาข้ามหน้า (เช่น มาจาก register.html หรือ guide.html)
     const urlParams = new URLSearchParams(window.location.search);
@@ -880,6 +916,7 @@ function initializeDashboard() {
     document.getElementById("executiveReadOnly").hidden = currentRole !== "executive";
     // #79 แถบกรองหนังสือราชการสำหรับสารบรรณและ admin (คนที่ต้องส่งใหม่ / แจกจ่าย)
     document.getElementById("reviewFilters").hidden = !["document_officer", "admin"].includes(currentRole);
+    mountInboxGroupFilters();
     syncFilterButtons();
     setupSorting();
     fetchDocuments();
