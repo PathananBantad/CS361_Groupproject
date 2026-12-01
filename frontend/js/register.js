@@ -225,6 +225,7 @@ const scanFields = [
     hint: document.getElementById(`${id}ScanHint`)
 }));
 let activeScan;
+let isSubmitting = false;
 
 for (const { input, hint } of scanFields) {
     input.addEventListener("input", () => {
@@ -347,7 +348,7 @@ registerForm.addEventListener("submit", async (event) => {
         window.location.replace(role ? "dashboard.html" : "login.html");
         return;
     }
-    if (submitBtn.disabled) return;
+    if (isSubmitting || submitBtn.disabled) return;
 
     const receiveChannel = receiveChannelInput.value;
     const documentType = document.getElementById("documentType").value;
@@ -396,7 +397,10 @@ registerForm.addEventListener("submit", async (event) => {
     }
 
     // 4. แสดงสถานะกำลังบันทึก
+    isSubmitting = true;
     submitBtn.disabled = true;
+    officialInput.disabled = true;
+    submitBtn.setAttribute("aria-busy", "true");
     submitBtn.style.opacity = "0.7";
     submitBtn.style.cursor = "not-allowed";
     submitText.textContent = "กำลังบันทึกข้อมูลและอัปโหลดไฟล์...";
@@ -535,7 +539,10 @@ registerForm.addEventListener("submit", async (event) => {
         console.error("Error saving document:", error);
         alert(`เกิดข้อผิดพลาด: ${error.message}`);
     } finally {
+        isSubmitting = false;
         submitBtn.disabled = false;
+        officialInput.disabled = false;
+        submitBtn.removeAttribute("aria-busy");
         submitBtn.style.opacity = "1";
         submitBtn.style.cursor = "pointer";
         syncOfficialRegistrationUI();

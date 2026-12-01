@@ -231,13 +231,21 @@
     transition: .2s ease;
 }
 
-.submit-btn:hover {
+.submit-btn:hover:not(:disabled) {
     background: var(--wine-dark);
     transform: translateY(-1px);
 }
 
-.submit-btn:active {
+.submit-btn:active:not(:disabled) {
     transform: translateY(0);
+}
+
+.submit-btn:disabled {
+    opacity: .7;
+    cursor: wait;
+    filter: grayscale(.25);
+    box-shadow: none;
+    transform: none;
 }
 
 /* =========================
