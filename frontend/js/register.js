@@ -20,6 +20,120 @@ const docNoInput = document.getElementById("docNo");
 const assigneeField = document.getElementById("assigneeField");
 const recipientField = document.getElementById("recipientField");
 
+const senderSuggestionFields = {
+    department: {
+        input: document.getElementById("senderDept"),
+        list: document.getElementById("senderDeptSuggestions"),
+        clearButton: document.getElementById("clearSenderDeptSuggestions"),
+        key: "sender-departments"
+    },
+    sender: {
+        input: document.getElementById("senderName"),
+        list: document.getElementById("senderNameSuggestions"),
+        clearButton: document.getElementById("clearSenderNameSuggestions"),
+        key: "sender-names"
+    }
+};
+const SENDER_SUGGESTION_LIMIT = 10;
+
+function senderSuggestionStorageKey(field) {
+    try {
+        const username = (localStorage.getItem("docuflow_user") || "").trim().toLowerCase();
+        return username ? `docuflow:register-suggestions:${encodeURIComponent(username)}:${field.key}` : null;
+    } catch (error) {
+        console.warn("DocuFlow: could not read the signed-in user for sender suggestions", error);
+        return null;
+    }
+}
+
+function readSenderSuggestions(field) {
+    const key = senderSuggestionStorageKey(field);
+    if (!key) return [];
+
+    try {
+        const stored = localStorage.getItem(key);
+        if (!stored) return [];
+        const entries = JSON.parse(stored);
+        if (!Array.isArray(entries)) throw new TypeError("Sender suggestions must be an array");
+        return entries
+            .filter(entry =>
+                entry &&
+                typeof entry.value === "string" &&
+                entry.value.trim() &&
+                Number.isInteger(entry.count) &&
+                entry.count > 0 &&
+                Number.isFinite(entry.lastUsedAt)
+            )
+            .sort((a, b) => b.count - a.count || b.lastUsedAt - a.lastUsedAt)
+            .slice(0, SENDER_SUGGESTION_LIMIT);
+    } catch (error) {
+        console.warn("DocuFlow: could not read saved sender suggestions", error);
+        try {
+            localStorage.removeItem(key);
+        } catch (removeError) {
+            console.warn("DocuFlow: could not clear invalid sender suggestions", removeError);
+        }
+        return [];
+    }
+}
+
+function renderSenderSuggestions(field, entries) {
+    field.list.replaceChildren(...entries.map(entry => {
+        const option = document.createElement("option");
+        option.value = entry.value;
+        return option;
+    }));
+    field.clearButton.hidden = entries.length === 0;
+}
+
+function rememberSenderSuggestion(field, value) {
+    const normalized = value.trim();
+    const key = senderSuggestionStorageKey(field);
+    if (!normalized || !key) return;
+
+    const entries = readSenderSuggestions(field);
+    const comparisonValue = normalized.toLocaleLowerCase("th-TH");
+    const existing = entries.find(entry =>
+        entry.value.trim().toLocaleLowerCase("th-TH") === comparisonValue
+    );
+    if (existing) {
+        existing.value = normalized;
+        existing.count += 1;
+        existing.lastUsedAt = Date.now();
+    } else {
+        entries.push({ value: normalized, count: 1, lastUsedAt: Date.now() });
+    }
+    entries.sort((a, b) => b.count - a.count || b.lastUsedAt - a.lastUsedAt);
+    const limitedEntries = entries.slice(0, SENDER_SUGGESTION_LIMIT);
+
+    try {
+        localStorage.setItem(key, JSON.stringify(limitedEntries));
+        renderSenderSuggestions(field, limitedEntries);
+    } catch (error) {
+        console.warn("DocuFlow: could not save sender suggestions", error);
+    }
+}
+
+function clearSenderSuggestions(field) {
+    const key = senderSuggestionStorageKey(field);
+    if (!key) return;
+    try {
+        localStorage.removeItem(key);
+        renderSenderSuggestions(field, []);
+    } catch (error) {
+        console.warn("DocuFlow: could not clear sender suggestions", error);
+    }
+}
+
+for (const field of Object.values(senderSuggestionFields)) {
+    renderSenderSuggestions(field, readSenderSuggestions(field));
+    field.clearButton.addEventListener("click", () => {
+        if (window.confirm("ล้างคำแนะนำที่จำไว้สำหรับช่องนี้หรือไม่?")) {
+            clearSenderSuggestions(field);
+        }
+    });
+}
+
 const subjectInput = document.getElementById("subject");
 const documentTypeInput = document.getElementById("documentType");
 const documentTypeSuggestionHint = document.getElementById("documentTypeSuggestionHint");
@@ -528,6 +642,8 @@ registerForm.addEventListener("submit", async (event) => {
             }
         }
 
+        rememberSenderSuggestion(senderSuggestionFields.department, senderDept);
+        rememberSenderSuggestion(senderSuggestionFields.sender, senderName);
         alert(`✓ ลงทะเบียนเอกสารสำเร็จ!\n\nเลขอ้างอิงระบบ: ${docData.reference_no}\nประเภทเอกสาร: ${docData.document_type}\nไฟล์แนบ: ${file ? file.name : '-'}${docData.review_state === "PENDING" ? "\n\nส่งให้หัวหน้าสาขาพิจารณาแล้ว" : ""}`);
 
         // Reset แบบฟอร์ม

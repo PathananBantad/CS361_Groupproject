@@ -305,6 +305,28 @@
     cursor: default;
 }
 
+.sender-history-clear {
+    display: block;
+    margin-top: 5px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--wine-dark);
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.sender-history-clear[hidden] {
+    display: none;
+}
+
+.sender-history-clear:focus-visible {
+    outline: 2px solid var(--wine);
+    outline-offset: 2px;
+}
+
 /* #79 หนังสือราชการ */
 .field label.official-toggle {
     display: flex;
