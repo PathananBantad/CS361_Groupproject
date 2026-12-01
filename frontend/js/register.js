@@ -11,6 +11,9 @@ const submitBtn = document.getElementById("submitBtn");
 const submitText = document.getElementById("submitText");
 const assigneeInput = document.getElementById("assigneeName");
 const recipientInput = document.getElementById("recipient");
+const receiveChannelInput = document.getElementById("receiveChannel");
+const receiveChannelStatus = document.getElementById("receiveChannelStatus");
+const paperRemarksHint = document.getElementById("paperRemarksHint");
 const copyAssigneeButton = document.getElementById("copyAssigneeToRecipient");
 const officialInput = document.getElementById("isOfficial");
 const docNoInput = document.getElementById("docNo");
@@ -120,6 +123,60 @@ function getApiBaseUrl() {
     const base = window.API_BASE_URL || "https://utvhg6d6o3.execute-api.us-east-1.amazonaws.com";
     return base.endsWith("/api") ? base : `${base}/api`;
 }
+
+let receivingChannelCodes = new Set();
+
+function syncPaperRemarksHint() {
+    paperRemarksHint.hidden = receiveChannelInput.value !== "PAPER";
+}
+
+receiveChannelInput.addEventListener("change", syncPaperRemarksHint);
+registerForm.addEventListener("reset", () => setTimeout(syncPaperRemarksHint, 0));
+
+async function loadReceivingChannels() {
+    try {
+        const response = await window.apiFetch(`${getApiBaseUrl()}/receiving-channels`, {
+            cache: "no-store"
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            throw new Error(result.error || "Failed to fetch receiving channels");
+        }
+        if (!Array.isArray(result.data) || result.data.length === 0) {
+            throw new Error("The receiving channels response is empty or invalid");
+        }
+
+        const channels = result.data.map(channel => {
+            if (
+                !channel ||
+                typeof channel.code !== "string" ||
+                !channel.code.trim() ||
+                typeof channel.name !== "string" ||
+                !channel.name.trim()
+            ) {
+                throw new Error("The receiving channels response contains an invalid entry");
+            }
+            return { code: channel.code, name: channel.name };
+        });
+
+        const options = [new Option("เลือกช่องทางรับเอกสาร...", "", true, true)];
+        for (const channel of channels) {
+            options.push(new Option(channel.name, channel.code));
+        }
+        receiveChannelInput.replaceChildren(...options);
+        receivingChannelCodes = new Set(channels.map(channel => channel.code));
+        receiveChannelInput.disabled = false;
+        receiveChannelStatus.textContent = "";
+        syncPaperRemarksHint();
+    } catch (error) {
+        console.error("Failed to load receiving channels:", error);
+        receiveChannelInput.replaceChildren(new Option("โหลดช่องทางรับเอกสารไม่สำเร็จ", ""));
+        receiveChannelInput.disabled = true;
+        receiveChannelStatus.textContent = "โหลดช่องทางรับเอกสารไม่สำเร็จ กรุณารีเฟรชหน้า หรือติดต่อผู้ดูแลระบบ";
+    }
+}
+
+loadReceivingChannels();
 
 
 /* =====================================================
@@ -289,7 +346,7 @@ registerForm.addEventListener("submit", async (event) => {
     }
     if (submitBtn.disabled) return;
 
-    const receiveChannel = document.getElementById("receiveChannel").value;
+    const receiveChannel = receiveChannelInput.value;
     const documentType = document.getElementById("documentType").value;
     const docNo = document.getElementById("docNo").value.trim();
     const subject = document.getElementById("subject").value.trim();
@@ -313,8 +370,7 @@ registerForm.addEventListener("submit", async (event) => {
     }
 
     // 2. ตรวจสอบช่องทางรับ
-    const allowedChannels = ["EMAIL", "PAPER"];
-    if (!allowedChannels.includes(receiveChannel)) {
+    if (!receivingChannelCodes.has(receiveChannel)) {
         alert("กรุณาเลือกช่องทางที่เจ้าหน้าที่ได้รับเอกสารจริง");
         return;
     }

@@ -122,6 +122,21 @@ async function getDocuments(t, { authorization, query = "" } = {}) {
     };
 }
 
+test("GET /api/receiving-channels returns channels from the master table", async (t) => {
+    queryRows = [
+        { code: "EMAIL", name: "อีเมล" },
+        { code: "PAPER", name: "เอกสารกระดาษ" }
+    ];
+    installDatabaseMocks(t);
+
+    const response = await fetch(`${baseUrl}/api/receiving-channels`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.data, queryRows);
+    assert.match(observedQueries[0].sql, /FROM channels/);
+});
+
 test("document list rejects unauthenticated access before querying private records", async (t) => {
     queryRows = [{
         reference_no: "PUBLIC-001",

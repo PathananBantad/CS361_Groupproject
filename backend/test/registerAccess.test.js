@@ -14,6 +14,7 @@ const ROLES = ["document_officer", "admin", "faculty_staff", "responsible_person
 
 // จำลอง DB: ผู้ใช้หนึ่งคนต่อ Role (id = index + 1) และบันทึก SQL ที่ถูกเรียก
 const executedSql = [];
+let configuredChannels = new Set(["EMAIL", "PAPER"]);
 function roleForSub(sub) {
     return ROLES.find(role => sub === `sub-${role}`);
 }
@@ -39,8 +40,11 @@ function fakeConnection() {
 const originalQuery = pool.query;
 const originalGetConnection = pool.getConnection;
 pool.getConnection = async () => fakeConnection();
-pool.query = async (sql) => {
+pool.query = async (sql, params = []) => {
     executedSql.push(sql);
+    if (/SELECT code FROM channels WHERE code = \?/.test(sql)) {
+        return [configuredChannels.has(params[0]) ? [{ code: params[0] }] : [], []];
+    }
     throw new Error(`Unexpected query in register/auth test: ${sql}`);
 };
 
@@ -110,6 +114,22 @@ describe("Register restriction & authentication required", () => {
             if (expected === 403) assert.equal(res.body.code, "FORBIDDEN");
         });
     }
+
+    test("POST /api/documents rejects a channel not present in the channels table", async () => {
+        configuredChannels = new Set(["EMAIL"]);
+        executedSql.length = 0;
+        const res = await request(server, {
+            method: "POST",
+            path: "/api/documents",
+            token: tokenFor("document_officer"),
+            body: { ...invalidBody, receiving_channel: "PAPER" }
+        });
+        configuredChannels = new Set(["EMAIL", "PAPER"]);
+
+        assert.equal(res.status, 400);
+        assert.match(executedSql[0], /SELECT code FROM channels WHERE code = \?/);
+        assert.equal(executedSql.some(sql => /INSERT INTO documents/.test(sql)), false);
+    });
 
     test("POST /api/documents ไม่มี Token -> 401", async () => {
         const res = await request(server, { method: "POST", path: "/api/documents", body: invalidBody });

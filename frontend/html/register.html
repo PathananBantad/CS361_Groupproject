@@ -160,15 +160,14 @@
                     </label>
 
                     <div class="select-wrap">
-                        <select id="receiveChannel" name="receiveChannel" aria-describedby="receiveChannelHint" required>
+                        <select id="receiveChannel" name="receiveChannel" aria-describedby="receiveChannelHint receiveChannelStatus" required disabled>
                             <option value="" selected disabled>
-                                เลือกช่องทางรับเอกสาร...
+                                กำลังโหลดช่องทางรับเอกสาร...
                             </option>
-                            <option value="EMAIL">อีเมล (Email)</option>
-                            <option value="PAPER">เอกสารกระดาษ</option>
                         </select>
                     </div>
                     <small id="receiveChannelHint" class="field-desc">เลือกช่องทางที่ได้รับเอกสารฉบับนี้จริง ก่อนบันทึกลง DocuFlow หากได้รับเป็นกระดาษแล้วนำมาสแกนเพื่อแนบไฟล์ ให้เลือกเอกสารกระดาษ</small>
+                    <small id="receiveChannelStatus" class="field-desc" role="status" aria-live="polite"></small>
                 </div>
 
                 <!-- เลือกประเภทเอกสาร -->
@@ -303,6 +302,7 @@
                 <div class="field">
                     <label for="remarks">หมายเหตุ</label>
                     <textarea id="remarks" name="remarks" placeholder="ระบุหมายเหตุเพิ่มเติม (ถ้ามี)..."></textarea>
+                    <small id="paperRemarksHint" class="field-desc" hidden>หากเป็นเอกสารกระดาษ โปรดระบุว่ายื่นหรือส่งเอกสารที่ไหนและอย่างไร (ไม่บังคับ)</small>
                 </div>
 
                 <!-- Submit -->

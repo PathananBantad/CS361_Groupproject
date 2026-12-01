@@ -1012,12 +1012,19 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
             });
         }
 
-        // 1. ตรวจสอบช่องทางรับเอกสาร
-        const allowedChannels = ["EMAIL", "PAPER"];
-
-        if (!allowedChannels.includes(receiving_channel)) {
+        // 1. ตรวจสอบช่องทางรับเอกสารจาก master data
+        if (typeof receiving_channel !== "string" || !receiving_channel.trim()) {
             return res.status(400).json({
-                error: "receiving_channel must be EMAIL or PAPER"
+                error: "receiving_channel must match a configured receiving channel"
+            });
+        }
+        const [channelRows] = await pool.query(
+            "SELECT code FROM channels WHERE code = ?",
+            [receiving_channel]
+        );
+        if (!channelRows.some(channel => channel.code === receiving_channel)) {
+            return res.status(400).json({
+                error: "receiving_channel must match a configured receiving channel"
             });
         }
 
@@ -2295,13 +2302,18 @@ app.get("/api/document-types", async (req, res) => {
 });
 
 // GET receiving channels
-app.get("/api/receiving-channels", (req, res) => {
-    res.json({
-        data: [
-            "EMAIL",
-            "PAPER"
-        ]
-    });
+app.get("/api/receiving-channels", async (req, res) => {
+    try {
+        const [rows] = await pool.query(
+            "SELECT code, name FROM channels ORDER BY name, code"
+        );
+        res.json({ data: rows });
+    } catch (error) {
+        console.error("Failed to fetch receiving channels:", error);
+        res.status(500).json({
+            error: "Failed to fetch receiving channels"
+        });
+    }
 });
 
 // รองรับไฟล์: PDF, DOCX, JPG/JPEG, PNG, XLSX, PPTX
