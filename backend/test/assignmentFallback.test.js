@@ -57,6 +57,9 @@ test("document officer fallback assigns an active faculty_staff through role map
         if (sql.includes("SELECT reference_no FROM documents")) {
             return [[], []];
         }
+        if (sql.includes("SELECT code FROM channels WHERE code = ?")) {
+            return [[{ code: params[0] }], []];
+        }
         if (sql.includes("FROM documents d") && sql.includes("WHERE d.id = ?")) {
             return [[{
                 id: documentId,
