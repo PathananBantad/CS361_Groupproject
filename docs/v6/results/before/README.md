@@ -1,5 +1,25 @@
-# Before performance results
+# Before Performance Results: ผลการวัดประสิทธิภาพก่อนปรับปรุง
 
-Store one sanitized environment manifest, each raw k6 JSON output, and a summary for every matrix cell in [the performance plan](../../performance-plan.md). Use clear names containing path, role, dataset/file size, VUs, and run number.
+จัดเก็บ Environment Manifest ที่ผ่านการกรองข้อมูลแล้ว (Sanitized), ผลลัพธ์ดิบจาก k6 แต่ละรอบ และสรุปผลสำหรับแต่ละรายการในตารางการทดสอบไว้ในโฟลเดอร์นี้
 
-No measurement result is included yet. Do not replace this note with estimates: capture actual k6 output and matching CloudWatch evidence from the isolated test environment. Remove or mask access tokens, user/document identifiers, request query strings, and any personal data before committing results.
+ดูรายละเอียดเพิ่มเติมได้จาก [Performance Plan](../../performance-plan.md)
+
+ตั้งชื่อไฟล์ให้ชัดเจน โดยระบุข้อมูลต่อไปนี้
+
+- เส้นทางการใช้งาน (Path)
+- บทบาทผู้ใช้ (Role)
+- ชุดข้อมูลหรือขนาดไฟล์ (Dataset/File Size)
+- จำนวน VUs
+- หมายเลขรอบการทดสอบ (Run Number)
+
+**ขณะนี้ยังไม่มีผลการวัดประสิทธิภาพ**
+
+ห้ามแทนที่ข้อความนี้ด้วยค่าประมาณการ ให้เก็บผลลัพธ์จริงจาก k6 และหลักฐาน CloudWatch ที่ตรงกับช่วงเวลาทดสอบจากสภาพแวดล้อมทดสอบที่แยกไว้เท่านั้น
+
+ก่อน Commit ผลการทดสอบ ต้องลบหรือปกปิดข้อมูลต่อไปนี้
+
+- Access Tokens
+- User Identifiers
+- Document Identifiers
+- Request Query Strings
+- ข้อมูลส่วนบุคคลทุกประเภท

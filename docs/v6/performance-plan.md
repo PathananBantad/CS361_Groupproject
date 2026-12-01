@@ -1,48 +1,85 @@
-# V6 Performance Plan: Inbox and File Open
+# V6 Performance Plan: แผนการวัดประสิทธิภาพ Inbox และการเปิดไฟล์
 
-## Scope
+## ขอบเขตการทดสอบ (Scope)
 
-Measure two user critical paths before changing either implementation:
+วัดประสิทธิภาพของเส้นทางการใช้งานสำคัญ 2 ส่วน ก่อนที่จะปรับเปลี่ยนการทำงานของระบบในแต่ละส่วน
 
-1. Inbox load: authenticated `GET /api/documents` as `document_officer` and `faculty_staff`.
-2. File open: authenticated `GET /api/documents/:id/preview-file` for previewable files and `GET /api/documents/:id/download-file` for downloads. Use synthetic files of 100 KB, 1 MB, and 5 MB.
+1. **การโหลด Inbox:** เรียกใช้งาน `GET /api/documents` โดยผ่านการยืนยันตัวตนในบทบาท `document_officer` และ `faculty_staff`
+2. **การเปิดไฟล์:** เรียกใช้งาน `GET /api/documents/:id/preview-file` สำหรับไฟล์ที่รองรับการแสดงตัวอย่าง และ `GET /api/documents/:id/download-file` สำหรับการดาวน์โหลด โดยใช้ไฟล์ทดสอบที่สร้างขึ้นจำลอง ขนาด 100 KB, 1 MB และ 5 MB
 
-The inbox dataset must be isolated and contain exactly 1,000 or 5,000 synthetic documents for the corresponding run. The staff token must belong to the seeded faculty test user, and the file document IDs must be readable by both test roles. Do not run against production or include real document data.
+ชุดข้อมูล Inbox ต้องแยกออกจากข้อมูลจริง และประกอบด้วยเอกสารจำลองจำนวน 1,000 หรือ 5,000 รายการ ตามขนาดชุดข้อมูลที่ใช้ในการทดสอบ
 
-## Measures
+Token ของเจ้าหน้าที่ต้องเป็นของผู้ใช้ทดสอบคณะหรือหน่วยงานที่สร้างไว้สำหรับการทดสอบ (Seeded Faculty Test User) และเอกสารที่ใช้ทดสอบการเปิดไฟล์ต้องเป็นเอกสารที่ทั้งสองบทบาทมีสิทธิ์อ่านได้
 
-For every path, role, concurrency level, and repetition, record:
+ห้ามทดสอบกับระบบ Production และห้ามนำข้อมูลเอกสารจริงมาใช้
 
-- p50 and p95 request latency from k6.
-- Error rate (non-2xx responses and transport errors).
-- Response size in bytes. For file paths, confirm it matches the seeded object size.
-- Lambda `Duration` p50/p95 and `Init Duration` from CloudWatch for the exact run window.
-- Per-request server timing for Cognito token validation, database operations (including role lookup), S3 operations, and total handler time. Emit only numeric durations, a normalized route name, and HTTP status; do not log tokens, user identifiers, document IDs, filenames, query strings, or response bodies.
+## ตัวชี้วัด (Measures)
 
-The Inbox target is p95 below 1 second at 5,000 documents. File-open results are comparative baselines; report p50/p95 by size and path before setting a numeric target.
+สำหรับทุกเส้นทางการใช้งาน บทบาทผู้ใช้ ระดับจำนวนผู้ใช้งานพร้อมกัน และการทดสอบแต่ละครั้ง ต้องบันทึกข้อมูลต่อไปนี้
 
-## Fixed test matrix
+- ค่าเวลาในการตอบสนองของ Request ที่เปอร์เซ็นไทล์ 50 (p50) และเปอร์เซ็นไทล์ 95 (p95) จาก k6
+- อัตราความผิดพลาด (Error Rate) ซึ่งรวมถึง Response ที่ไม่ใช่สถานะ 2xx และข้อผิดพลาดระหว่างการรับส่งข้อมูล (Transport Errors)
+- ขนาดของ Response เป็นหน่วยไบต์ สำหรับเส้นทางเปิดไฟล์ ต้องตรวจสอบว่าขนาดตรงกับขนาดของไฟล์ที่สร้างไว้ในระบบ
+- ค่า Lambda `Duration` ที่ p50/p95 และ `Init Duration` จาก CloudWatch สำหรับช่วงเวลาทดสอบที่ตรงกัน
+- ระยะเวลาการทำงานของ Server ในแต่ละ Request ได้แก่
+  - การตรวจสอบ Token ของ Cognito
+  - การทำงานกับฐานข้อมูล รวมถึงการค้นหาบทบาทผู้ใช้ (Role Lookup)
+  - การทำงานกับ S3
+  - ระยะเวลารวมของ Handler
 
-| Path | Role | Dataset / object | Concurrent users | Repetitions |
+ข้อมูล Log ต้องบันทึกเฉพาะค่าระยะเวลาเชิงตัวเลข ชื่อ Route ที่ผ่านการปรับรูปแบบให้เป็นมาตรฐาน และ HTTP Status เท่านั้น
+
+ห้ามบันทึก Token, User ID, Document ID, ชื่อไฟล์, Query String หรือ Response Body
+
+**เป้าหมายของ Inbox:** ค่า p95 ต้องต่ำกว่า 1 วินาที เมื่อมีเอกสารจำนวน 5,000 รายการ
+
+**ผลการเปิดไฟล์:** ใช้เป็นค่าพื้นฐานสำหรับเปรียบเทียบ โดยให้รายงานค่า p50/p95 แยกตามขนาดไฟล์และเส้นทางการใช้งาน ก่อนกำหนดเป้าหมายเชิงตัวเลข
+
+## ตารางการทดสอบที่กำหนดไว้ (Fixed Test Matrix)
+
+| เส้นทาง (Path) | บทบาท (Role) | ชุดข้อมูล / ไฟล์ | ผู้ใช้พร้อมกัน | จำนวนรอบ |
 |---|---|---|---:|---:|
-| `GET /api/documents` | `document_officer` | 1,000 and 5,000 documents | 1, 10, 50 | 3 each |
-| `GET /api/documents` | `faculty_staff` | 1,000 and 5,000 documents assigned to the test user | 1, 10, 50 | 3 each |
-| `preview-file` | both roles | 100 KB, 1 MB, 5 MB | 1, 10, 50 | 3 each |
-| `download-file` | both roles | 100 KB, 1 MB, 5 MB | 1, 10, 50 | 3 each |
+| `GET /api/documents` | `document_officer` | 1,000 และ 5,000 เอกสาร | 1, 10, 50 | อย่างละ 3 รอบ |
+| `GET /api/documents` | `faculty_staff` | 1,000 และ 5,000 เอกสารที่มอบหมายให้ผู้ใช้ทดสอบ | 1, 10, 50 | อย่างละ 3 รอบ |
+| `preview-file` | ทั้งสองบทบาท | 100 KB, 1 MB, 5 MB | 1, 10, 50 | อย่างละ 3 รอบ |
+| `download-file` | ทั้งสองบทบาท | 100 KB, 1 MB, 5 MB | 1, 10, 50 | อย่างละ 3 รอบ |
 
-## Run procedure
+## ขั้นตอนการทดสอบ (Run Procedure)
 
-1. Deploy one fixed V6-before build to an isolated dev/staging environment. Record commit SHA, AWS region, Lambda runtime, memory, timeout, VPC/subnets, and test-window UTC timestamps. Keep these settings fixed for all Before runs.
-2. Create the isolated seed dataset and upload only generated files. Record the dataset tag, counts, and test document IDs; never use live files or accounts.
-3. Confirm both test identities can access the intended records and that an unrelated test identity is denied before load testing.
-4. Warm each endpoint with a small number of requests, then run the full matrix at 1, 10, and 50 VUs. Run every cell three times with the same duration and think time. Save each raw k6 JSON output separately.
-5. Query CloudWatch Lambda metrics and duration logs for each exact run window. Remove tokens and all identifiers from published summaries.
-6. Store the environment manifest, raw results, summaries, and bottleneck ranking in `docs/v6/results/before/`. Repeat this procedure after each performance change and store results under `after/`.
+1. Deploy ระบบ V6 เวอร์ชันก่อนปรับปรุง (Before) เพียงหนึ่งเวอร์ชันไปยังสภาพแวดล้อม Dev/Staging ที่แยกไว้สำหรับการทดสอบ พร้อมบันทึก Commit SHA, AWS Region, Lambda Runtime, Memory, Timeout, VPC/Subnets และเวลาเริ่มต้นกับสิ้นสุดการทดสอบในรูปแบบ UTC โดยต้องใช้การตั้งค่าเหล่านี้เหมือนกันตลอดการทดสอบ Before
+2. สร้างชุดข้อมูลทดสอบที่แยกจากระบบจริง และอัปโหลดเฉพาะไฟล์ที่สร้างขึ้นจำลอง พร้อมบันทึก Dataset Tag, จำนวนข้อมูล และ Document ID ที่ใช้ทดสอบ ห้ามใช้ไฟล์จริงหรือบัญชีผู้ใช้จริง
+3. ตรวจสอบว่าผู้ใช้ทดสอบทั้งสองบทบาทสามารถเข้าถึงเอกสารที่กำหนดได้ และตรวจสอบว่าผู้ใช้ทดสอบรายอื่นที่ไม่มีสิทธิ์ถูกปฏิเสธการเข้าถึง
+4. อุ่นระบบ (Warm-up) แต่ละ Endpoint ด้วย Request จำนวนเล็กน้อย จากนั้นทดสอบตามตารางให้ครบที่ระดับ 1, 10 และ 50 VUs โดยแต่ละรายการในตารางต้องทดสอบ 3 รอบ และใช้ระยะเวลาการทดสอบกับช่วงเวลาพักระหว่าง Request เท่ากันทุกครั้ง บันทึกผลลัพธ์ดิบจาก k6 เป็นไฟล์ JSON แยกแต่ละรอบ
+5. ดึงข้อมูล Metrics ของ Lambda จาก CloudWatch และข้อมูล Duration Logs ให้ตรงกับช่วงเวลาทดสอบแต่ละรอบ
+6. จัดเก็บ Environment Manifest, ผลลัพธ์ดิบ, สรุปผล และการจัดอันดับ Bottleneck ไว้ใน `docs/v6/results/before/` และทำซ้ำขั้นตอนเดิมหลังปรับปรุงประสิทธิภาพแต่ละครั้ง โดยจัดเก็บผลไว้ใน `after/`
 
-## Comparability and privacy
+## ความสามารถในการเปรียบเทียบและความเป็นส่วนตัว (Comparability and Privacy)
 
-Use the same test build, environment, data, role tokens, region, Lambda settings, VUs, duration, think time, and warm-up for each Before/After comparison. Report all three repetitions and their median; do not select only the fastest run. Keep credentials in local environment variables or an approved secret store. Do not commit tokens, generated file contents, AWS credentials, personal data, raw access logs, or database exports.
+ใช้ Test Build, Environment, Data, Role Tokens, Region, Lambda Settings, VUs, Duration, Think Time และ Warm-up แบบเดียวกันในการเปรียบเทียบผล Before/After
 
-## Current status
+รายงานผลการทดสอบทั้ง 3 รอบและค่ามัธยฐาน (Median) ห้ามเลือกเฉพาะรอบที่ให้ผลดีที่สุด
 
-The measurement plan, k6 runner, and opt-in timing instrumentation are prepared. Enable `PERF_TIMING_LOGS=true` only on the isolated dev/staging benchmark function; it defaults to off. No Before numbers are claimed: the `k6` executable is not installed, and this workspace has no documented isolated benchmark URL, test identities/tokens, synthetic seed dataset, or saved measurements. AWS CLI is installed, but caller identity was not checked. The seed-and-upload utility, isolated environment, execution, CloudWatch evidence, and second-person repeatability check remain required before this baseline can be accepted.
+จัดเก็บ Credentials ไว้ใน Local Environment Variables หรือ Secret Store ที่ได้รับอนุญาตเท่านั้น
+
+ห้าม Commit Token, เนื้อหาไฟล์ทดสอบที่สร้างขึ้น, AWS Credentials, ข้อมูลส่วนบุคคล, Raw Access Logs หรือ Database Exports
+
+## สถานะปัจจุบัน (Current Status)
+
+จัดเตรียมแผนการวัดประสิทธิภาพ ตัวรัน k6 และระบบ Instrumentation สำหรับบันทึกเวลาแบบเลือกเปิดใช้งาน (Opt-in Timing Instrumentation) เรียบร้อยแล้ว
+
+เปิดใช้งาน `PERF_TIMING_LOGS=true` เฉพาะบน Benchmark Function ในสภาพแวดล้อม Dev/Staging ที่แยกไว้สำหรับการทดสอบเท่านั้น โดยค่าเริ่มต้นจะปิดการทำงานไว้
+
+**ยังไม่มีการอ้างว่ามีผลการวัด Before แล้ว** เนื่องจากยังไม่ได้ติดตั้งโปรแกรม `k6` และ Workspace นี้ยังไม่มีข้อมูลต่อไปนี้ที่ได้รับการบันทึกไว้อย่างชัดเจน
+
+- URL ของสภาพแวดล้อม Benchmark ที่แยกไว้สำหรับทดสอบ
+- Test Identities และ Tokens
+- ชุดข้อมูลทดสอบจำลองที่ผ่านการ Seed
+- ผลการวัดประสิทธิภาพที่บันทึกไว้
+
+นอกจากนี้ ยังมีงานที่ต้องดำเนินการเพิ่มเติม ได้แก่
+
+- Utility สำหรับ Seed ข้อมูลและ Upload ไฟล์ทดสอบ
+- การจัดเตรียมสภาพแวดล้อมทดสอบที่แยกจากระบบจริง
+- การดำเนินการทดสอบจริง
+- การรวบรวมหลักฐานจาก CloudWatch
+- การให้สมาชิกอีกคนทดสอบซ้ำเพื่อยืนยันว่าผลลัพธ์มีความใกล้เคียงกัน
