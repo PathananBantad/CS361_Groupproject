@@ -1,93 +1,154 @@
-# V6 Cost Analysis and Reduction Options
+# การวิเคราะห์ค่าใช้จ่าย V6 และแนวทางลดต้นทุน
 
-- Status: illustrative estimate; verify in AWS Pricing Calculator and against the target account bill before submission.
-- Date: 2026-11-30
-- Region assumption: `us-east-1` for public example rates only. Academy discounts, free-tier eligibility, taxes, data transfer, and account-specific contracts are excluded.
+- **สถานะ:** ตัวเลข RDS ด้านล่างเป็น **ข้อมูลจริง (Actual)** จากภาพ AWS Console / Cost Explorer ที่ได้รับ ส่วนค่าใช้จ่ายของบริการอื่นและการคาดการณ์ปริมาณงานเป็น **ค่าประมาณ (Estimated)** เฉพาะรายการที่ระบุไว้อย่างชัดเจน เอกสารนี้ไม่ใช่ใบแจ้งหนี้รวมของบัญชี AWS และไม่ใช่การคาดการณ์ค่าใช้จ่าย
+- **ช่วงเวลาของหลักฐาน:** ข้อมูล Cost Explorer ของบริการ RDS ในเดือนพฤศจิกายน 2026 (ยังต้องยืนยันวันเริ่มต้นและวันสิ้นสุดของช่วงเรียกเก็บเงิน รวมถึงวันที่สร้างทรัพยากร)
+- **Region ของ RDS ที่มีข้อมูลจริง:** `us-east-1`
+- **ขอบเขต:** IaC ใน Repository สร้าง Backend Lambda และ Bucket บางประเภทแบบมีเงื่อนไข ส่วน RDS MySQL, VPC/เครือข่าย, Cognito User Pool และ Amplify Hosting เป็นทรัพยากรภายนอกหรือมีการกำหนดค่าแยกต่างหาก Repository เพียงอย่างเดียวจึงไม่สามารถยืนยันการตั้งค่าจริงของ Environment ที่ Deploy อยู่ได้
 
-## Scope and assumptions
+## สรุปสำหรับผู้บริหาร
 
-The repository provisions Lambda and optionally an S3 document bucket. Amplify, Cognito, the VPC/network, and RDS MySQL are external or configured separately. No account bill or deployed configuration was available, so the dollar amounts below are a transparent example model, **not actual DocuFlow billing**.
+ข้อมูลจริง (Actual) ที่มีในการตรวจสอบรอบนี้ยืนยันว่า RDS `cs361-docuflow-rds` ใน `us-east-1` ใช้ MySQL `8.0.46-rds.20260908`, Instance Class `db.t3.micro`, พื้นที่จัดเก็บ GP2 ขนาด `20 GiB` และการติดตั้งแบบ Single-AZ โดย Cost Explorer แสดงค่าใช้จ่าย RDS เดือนพฤศจิกายน 2026 จำนวน **$23.88** ตามช่วงข้อมูลที่ได้รับ รายการ Extended Support สำหรับ MySQL 8.0 จำนวน **$21.69** เป็นค่าใช้จ่ายหลักของ RDS ในภาพข้อมูลนี้ อย่างไรก็ตาม ยังไม่ควรตีความยอดดังกล่าวว่าเป็นค่าใช้จ่ายเต็มเดือนของฐานข้อมูลหลัก จนกว่าจะยืนยันช่วงเวลาคิดค่าบริการและวันที่สร้างทรัพยากร
 
-### Workload and price inputs
+ขณะนี้ยังไม่มีข้อมูลการใช้งาน (Usage) และหลักฐานการเรียกเก็บเงิน (Billing) เพียงพอสำหรับจัดอันดับค่าใช้จ่ายของ AWS Service ทุกบริการ หรือคำนวณประมาณการ 1×/10× ที่สะท้อนปริมาณงานจริงได้ ตารางเดิมจึงเก็บไว้เป็นแบบจำลอง **ค่าประมาณ (Estimated)** เพื่อให้ตรวจสอบสูตรและสมมติฐานได้ ห้ามนำยอด Estimated ไปอ้างว่าเป็น Actual
 
-| Input | 1× normal branch month | 10× month |
-|---|---:|---:|
-| RDS model | One Single-AZ `db.t3.micro`, 730 hours, 20 GiB gp2 | Same provisioned instance/storage (capacity may need scaling) |
-| Lambda | 100,000 calls × 250 ms × 512 MB | 1,000,000 calls at same duration/memory |
-| S3 | 20 GB Standard, 10,000 PUT, 100,000 GET | 200 GB Standard, 100,000 PUT, 1,000,000 GET |
-| NAT | One gateway × 730 hours; 5 GB processed | Same gateway-hours; 50 GB processed |
-| Secrets Manager (future state) | One secret, 10,000 reads | One secret, 100,000 reads |
-| Cognito | 50 monthly active users | 500 monthly active users |
-| Amplify | 30 build minutes, 10 GB served | 300 build minutes, 100 GB served |
-| CloudWatch Logs | 1 GB ingested | 10 GB ingested |
+แนวทางที่แนะนำคือเก็บข้อมูลการใช้งานและค่าใช้จ่ายแยกตาม Service ก่อนปรับทรัพยากร พร้อมรักษาข้อกำหนดด้านความปลอดภัย การเก็บรักษาข้อมูล และความพร้อมใช้งานของระบบไว้ การลดหรือถอด NAT, ลดระยะเวลาเก็บ Log, เปลี่ยน Storage Class หรือเปลี่ยนจาก Multi-AZ ต้องตรวจสอบ Dependency และข้อกำหนดของระบบก่อนเสมอ
 
-Public rate inputs used for arithmetic: NAT `$0.045/hour` and `$0.045/GB`; Lambda `$0.20/million requests` plus `$0.0000166667/GB-second`; S3 Standard `$0.023/GB-month`, PUT `$0.005/1,000`, GET `$0.0004/1,000`; Secrets Manager `$0.40/secret-month` + `$0.05/10,000 API calls`; Amplify `$0.01/build-minute` and `$0.15/GB served` after included free use; CloudWatch application logs `$0.50/GB`; Cognito Essentials assumes up to 10,000 MAU free. These are example US rates and are subject to region, account age, product tier and free-tier terms. For RDS, `$0.017/hour` is a planning input for `db.t3.micro`, not a confirmed current quote; gp2 storage uses `$0.115/GiB-month`. Replace both using the region/account selection in [AWS Pricing Calculator](https://calculator.aws/).
+## ขอบเขตและสมมติฐาน
 
-## Monthly cost drivers
+**หลักฐานจาก Repository:** `infra/cloudformation/docuflow.json` กำหนดค่า Lambda เป็น `nodejs22.x`, หน่วยความจำ `512 MB`, Timeout `30 seconds` และรับค่า Subnet ID / Security Group ID ผ่าน Parameters แต่ Template ไม่ได้สร้าง VPC, NAT Gateway, VPC Endpoint หรือ RDS Instance ขึ้นมาเอง Document Bucket เป็นทรัพยากรแบบเลือกสร้างได้ และมีการเข้ารหัสข้อมูล การปิดกั้น Public Access และ Versioning แต่ไม่พบการกำหนด Lifecycle ใน Template นอกจากนี้ยังมี CloudWatch Log Group ซึ่งกำหนดระยะเวลาเก็บ Log ผ่าน Parameter ส่วน Cognito User Pool, RDS, VPC/เครือข่าย และ Amplify Hosting เป็นทรัพยากรภายนอกหรือมีการกำหนดค่าแยกต่างหาก
 
-| Service | 1× estimate / month | 10× estimate / month | Calculation / status |
+Backend รองรับเส้นทางการอัปโหลดและดาวน์โหลดไฟล์ผ่าน S3 โดยตรง มี Log สำหรับวัดเวลาในการประมวลผลคำขอของ Lambda ซึ่งเปิดใช้งานได้ผ่าน Configuration และมีการเชื่อมต่อกับ MySQL แต่ Repository ไม่มีข้อมูลจำนวน Request, ปริมาณข้อมูลเป็นไบต์, ระยะเวลาเก็บ Log ที่ Deploy จริง หรือค่าใช้จ่ายจริงของ Service อื่น รายการที่ไม่มีหลักฐานจะระบุเป็น **Unknown (ยังไม่ทราบ)**
+
+### ปริมาณงานและข้อมูลราคาที่ใช้
+
+ในแบบจำลองนี้ **1× หมายถึง Baseline ของปริมาณงานที่ต้องวัดและบันทึกก่อนนำมาเปรียบเทียบ** เช่น จำนวน Request, การดำเนินการกับไฟล์, ปริมาณข้อมูล และปริมาณ Log Ingestion ภายในช่วงเวลาเดียวกัน ไม่ใช่ปริมาณงานที่ Repository ยืนยันแล้ว ส่วน **10× หมายถึงปริมาณงาน 10 เท่าของ Baseline 1× ในแต่ละตัวชี้วัดที่กำหนด** ไม่ได้หมายความว่าค่าใช้จ่ายรวม หรือค่าบริการของทุก Service จะเพิ่มขึ้น 10 เท่า ค่าใช้จ่ายด้านกำลังรองรับที่คงที่ อัตราค่าบริการแบบขั้นบันได สิทธิ์ใช้งานฟรี และการเปลี่ยนแปลงสถาปัตยกรรม ต้องคำนวณแยกกัน
+
+ตารางด้านล่างคงข้อมูลนำเข้าของแบบจำลองเดิมไว้เพื่อให้ตรวจสอบย้อนกลับได้ แต่ทุกค่าเป็น **สมมติฐานสำหรับการประมาณ (Estimated assumption)** ไม่ใช่ค่าที่วัดได้จริง ส่วนค่าที่มีหลักฐาน Actual จะแสดงแยกไว้ในหัวข้อข้อมูลจริงของ RDS
+
+| ข้อมูลนำเข้า | สมมติฐานตัวอย่าง 1× (Estimated) | สมมติฐานตัวอย่าง 10× (Estimated) | สถานะหลักฐาน |
 |---|---:|---:|---|
-| Amazon RDS for MySQL | $14.71 | $14.71 | `730 × $0.017 + 20 GiB × $0.115`; external existing DB. 10× assumes same capacity and is not a sizing recommendation. |
-| NAT Gateway | $33.08 | $35.10 | `730 × $0.045 + 5/50 GB × $0.045`; assumes one NAT and the example rate. |
-| AWS Lambda | $0.23 | $2.28 | `0.5 GB × 0.25s × calls × $0.0000166667 + request fee`; gross list price, before free tier. |
-| Amazon S3 | $0.55 | $5.50 | Standard storage + modeled PUT/GETs; internet data transfer and retrieval fees excluded. |
-| AWS Secrets Manager | $0.45 | $0.90 | One secret + 10k/100k calls; **not currently provisioned/wired by CloudFormation**, shown as target-state cost. |
-| Amazon Cognito | $0.00 | $0.00 | Assumes Essentials tier and ≤10,000 MAUs free; no SMS/MFA/advanced-security charges. |
-| AWS Amplify | $0.00 | $12.75 | Assumes 1,000 build-minute and 15 GB served allowances; 10×: `(100−15) GB × $0.15`. |
-| CloudWatch Logs | $0.50 | $5.00 | Gross app-log ingestion price at 1/10 GB × $0.50; excludes retention/query charges and free allowances. |
-| **Illustrative total** | **$49.52** | **$76.24** | Includes future Secrets Manager. Current-model total excluding that unconfigured service: **$49.07** at 1×, **$75.34** at 10×. |
+| แบบจำลอง RDS | Instance แบบ Single-AZ `db.t3.micro` จำนวน 1 ตัว ทำงาน 730 ชั่วโมง พื้นที่ GP2 ขนาด 20 GiB | ใช้ Instance และพื้นที่จัดเก็บขนาดเดิม โดยอาจต้องเพิ่มขนาดกำลังรองรับ | Instance / Storage / AZ สอดคล้องกับ Configuration จริงที่ได้รับ แต่ 730 ชั่วโมงและต้นทุนเป็นค่าประมาณ ส่วนขนาดที่ต้องใช้เมื่อเป็น 10× ยังไม่ได้ประเมิน |
+| Lambda | 100,000 Calls × 250 ms × 512 MB | 1,000,000 Calls โดยใช้ Duration และ Memory เท่าเดิม | จำนวน Calls และ Duration เป็นค่าประมาณ ส่วน 512 MB / 30 วินาทีเป็น Configuration จาก IaC ไม่ใช่ผลการวัดการใช้งาน |
+| S3 | Standard 20 GB, PUT 10,000 ครั้ง, GET 100,000 ครั้ง | Standard 200 GB, PUT 100,000 ครั้ง, GET 1,000,000 ครั้ง | ปริมาณการใช้งานทั้งหมดเป็นค่าประมาณ ยังไม่ทราบการใช้ Bucket จริงและปริมาณการรับส่งข้อมูล |
+| NAT | Gateway 1 ตัว × 730 ชั่วโมง และประมวลผลข้อมูล 5 GB | จำนวนชั่วโมง Gateway เท่าเดิม และประมวลผลข้อมูล 50 GB | IaC ยังไม่ยืนยันว่ามี Gateway หรือมี Traffic ผ่าน Gateway จริง ค่าที่ใช้ในแบบจำลองทั้งหมดเป็นค่าประมาณ |
+| Secrets Manager | Secret 1 รายการ และอ่านค่า 10,000 ครั้ง (สถานการณ์ในอนาคต) | Secret 1 รายการ และอ่านค่า 100,000 ครั้ง | ไม่พบการสร้างหรือเชื่อมต่อทรัพยากรนี้ใน CloudFormation ที่ตรวจสอบ ค่าทั้งหมดเป็นค่าประมาณ |
+| Cognito | ผู้ใช้งานที่ใช้งานจริงต่อเดือน (MAU) 50 คน | MAU 500 คน | ยังไม่ทราบ MAU และ Tier ค่าที่แสดงเป็นค่าประมาณ |
+| Amplify | Build 30 นาที และให้บริการข้อมูล 10 GB | Build 300 นาที และให้บริการข้อมูล 100 GB | ยังไม่ทราบการใช้งานจริง ค่าที่แสดงเป็นค่าประมาณ |
+| CloudWatch Logs | รับ Log เข้า 1 GB | รับ Log เข้า 10 GB | ยังไม่ทราบปริมาณใช้งานจริง ค่าที่แสดงเป็นค่าประมาณ |
 
-All totals exclude taxes, backups above allowance, RDS CPU credits, IPv4 charges, S3 internet egress (potentially material for file-heavy usage), transfer across AZs/regions, CloudWatch storage/queries, Cognito add-ons, and account-specific credits. The template does not state the actual RDS size or network resources, so the ranking below is only for this example.
+ข้อมูลราคาตัวอย่างจากแบบจำลองก่อนหน้านี้ยังคงไว้เพื่อใช้อ้างอิงเป็น **ค่าประมาณ (Estimated)** เท่านั้น ไม่ใช่ใบเสนอราคาปัจจุบัน ได้แก่ NAT `$0.045/hour` และ `$0.045/GB`; Lambda `$0.20/million requests` บวก `$0.0000166667/GB-second`; S3 Standard `$0.023/GB-month`, PUT `$0.005/1,000`, GET `$0.0004/1,000`; Secrets Manager `$0.40/secret-month` บวก `$0.05/10,000 API calls`; Amplify `$0.01/build-minute` และ `$0.15/GB served` หลังหักปริมาณที่สมมติว่ารวมอยู่แล้ว; CloudWatch Logs `$0.50/GB`; Cognito Essentials สมมติว่ารวม MAU สูงสุด 10,000 ราย; RDS `db.t3.micro` `$0.017/hour` และ GP2 `$0.115/GiB-month` ตัวเลขเหล่านี้เป็นข้อมูลตัวอย่างเดิม โดยยังไม่ได้ตรวจสอบ Region, Free Tier, Product Tier และเงื่อนไขการคิดค่าบริการ ห้ามใช้เป็น Actual ปัจจุบัน ต้องตรวจสอบราคาใหม่ผ่าน AWS Pricing Calculator โดยใช้ Region และ Configuration ที่ยืนยันแล้วก่อนนำเสนอประมาณการ
 
-**Top three drivers in this model:** at 1×, NAT ($33.08), RDS ($14.71), then S3 ($0.55; CloudWatch is $0.50). At 10×, NAT ($35.10), RDS ($14.71), then Amplify delivery ($12.75). A larger RDS class, Multi-AZ, or S3 internet egress could change the ranking substantially.
+## Configuration และหลักฐานค่าใช้จ่ายจริงของ RDS
 
-## Scenarios
+ค่าต่อไปนี้เป็น **ข้อมูลจริง (Actual)** ตามข้อมูลจาก AWS Console และ Cost Explorer ที่ผู้ใช้ให้มา การปรับปรุงเอกสารรอบนี้ไม่ได้เชื่อมต่อ AWS เพื่อดึงข้อมูลสด
 
-The model uses the workload table above. Its 10× case scales API calls, stored files, object operations, processed NAT bytes, MAUs, served frontend bytes and log ingestion by 10; it holds RDS provisioned capacity and build minutes fixed to make the cost response visible. Recalculate a higher RDS class and capacity after performance testing. This is a scenario comparison, not a measured forecast.
+| รายการ | ค่าจริง (Actual) | หลักฐาน / ข้อควรทราบ |
+|---|---|---|
+| Region | `us-east-1` | ข้อมูลจาก AWS Console ที่ได้รับในการตรวจสอบครั้งนี้ |
+| DB Identifier | `cs361-docuflow-rds` | ข้อมูลจาก AWS Console ที่ได้รับ |
+| Engine | MySQL `8.0.46-rds.20260908` | ข้อมูลจาก AWS Console ที่ได้รับ |
+| Instance Class | `db.t3.micro` | ข้อมูลจาก AWS Console ที่ได้รับ |
+| พื้นที่จัดเก็บ | GP2 ขนาด `20 GiB` | ข้อมูลจาก AWS Console ที่ได้รับ |
+| รูปแบบการติดตั้ง | Single-AZ | ข้อมูลจาก AWS Console ที่ได้รับ |
+| ยอดรวมจาก Cost Explorer | **$23.88** | มุมมอง RDS เดือนพฤศจิกายน 2026 ยังต้องยืนยันขอบเขตวันที่ที่เลือก และยอดเป็นยอดสุทธิหรือยอดก่อนหักรายการปรับปรุง |
+| `ExtendedSupport:Yr1-Yr2:MySQL8.0` | **$21.69** | รายการค่าใช้จ่าย RDS ที่สูงที่สุดในข้อมูลที่ได้รับ โดย Extended Support เป็นค่าใช้จ่ายหลักของ RDS ในช่วงเวลาที่สังเกต |
+| `InstanceUsage:db.t3.micro` | **$1.84** | รายการจาก Cost Explorer ที่ได้รับ |
+| `RDS:GP2-Storage` | **$0.35** | รายการจาก Cost Explorer ที่ได้รับ |
 
-## Selected cost action: issue #91 direct S3 pre-signed file URLs
+รายการค่าใช้จ่ายที่ได้รับรวมกันได้ `$23.88` (`$21.69 + $1.84 + $0.35`) ให้ถือว่ายอดนี้เป็นยอดรวม RDS ที่สังเกตได้ใน Cost Explorer สำหรับช่วงเดือนพฤศจิกายน 2026 ที่เลือกเท่านั้น **ห้ามนำไปคำนวณต่อเป็นค่าใช้จ่ายเต็มเดือนของฐานข้อมูลหลัก** จนกว่าจะตรวจสอบช่วงเวลาคิดค่าบริการ วันที่สร้างทรัพยากร ความครบถ้วนของรายการค่าใช้จ่าย การคิดเครดิต/ภาษี และช่วงเวลาที่ทรัพยากรเปิดใช้งานแล้ว ฐานข้อมูลทดสอบถูกลบแล้ว ส่วนฐานข้อมูลหลักยังเปิดใช้งานให้ทีมใช้งาน วันที่ลบฐานข้อมูลทดสอบและค่าใช้จ่ายช่วงสุดท้ายหรือช่วงที่เปิดใช้งานไม่เต็มเดือนยังเป็น **Unknown (ยังไม่ทราบ)**
 
-The existing #91 implementation authorizes in the API and then lets the browser transfer file bytes directly to S3 using short-lived pre-signed URLs (300 seconds for authenticated requests; share-link URLs are 120 seconds). This reduces Lambda time spent streaming file bodies and avoids the Lambda response-size ceiling. It can reduce Lambda GB-seconds and NAT processed data where the previous Lambda-to-S3-to-browser path sent file bytes through the function. It does not remove S3 storage/request charges or internet data transfer charges, and savings depend on which path was used and the VPC route.
+## ตัวขับเคลื่อนค่าใช้จ่ายรายเดือน
 
-Formula for the Lambda component of savings:
+เฉพาะรายการ RDS ด้านล่างเท่านั้นที่เป็น **ข้อมูลจริง (Actual)** จาก Billing ที่ได้รับ แบบจำลองเดิมของทุก Service ยังคงอยู่ แต่ระบุชัดเจนว่าเป็น **ค่าประมาณ (Estimated)** สมมติฐานเหล่านั้นไม่ใช่ข้อมูลการใช้งานที่ยืนยันแล้ว ไม่ใช่ราคาปัจจุบัน และไม่ใช่ใบเสนอราคาสำหรับบัญชีนี้ ห้ามนำ Actual ของ RDS ไปรวมกับสูตรประมาณการ RDS เดิม
 
-`monthly file opens × (old billed GB-seconds per open − new billed GB-seconds per open) × regional Lambda GB-second rate`
+| Service | 1× | 10× | วิธีคำนวณ / สถานะหลักฐาน |
+|---|---:|---:|---|
+| Amazon RDS for MySQL | **Actual: พบยอด $23.88 ใน Cost Explorer เดือนพฤศจิกายน 2026** | **Unknown** | รายการจริง: Extended Support `$21.69` + Instance `$1.84` + GP2 Storage `$0.35` ยังไม่ยืนยันว่าเป็นช่วงเวลาเต็มเดือน จึงไม่สามารถอนุมานขนาดกำลังรองรับหรือต้นทุน 10× จากตัวคูณปริมาณงานได้ |
+| NAT Gateway | **Estimated: $33.08** | **Estimated: $35.10** | ตัวอย่างเดิม: `730 × $0.045/hour + 5/50 GB × $0.045/GB` ยังไม่ยืนยันว่ามี Gateway และอัตรา/Traffic จริง ต้องคำนวณใหม่เมื่อยืนยันเส้นทางเครือข่ายและการใช้งานแล้ว |
+| AWS Lambda | **Estimated: $0.23** | **Estimated: $2.28** | สูตรตัวอย่างเดิม: `0.5 GB × 0.25 sec × calls × $0.0000166667/GB-sec + request fee` จำนวน Calls, Duration, ราคา และ Free Tier ยังไม่ได้รับการยืนยัน |
+| Amazon S3 | **Estimated: $0.55** | **Estimated: $5.50** | ตัวอย่างเดิมสำหรับ Standard Storage และจำนวน PUT/GET ที่สมมติขึ้น ยังไม่ทราบพื้นที่ Object, Request, Egress และ Retrieval จริง |
+| AWS Secrets Manager | **Estimated: $0.45** | **Estimated: $0.90** | แบบจำลองในอนาคต: Secret 1 รายการ บวก API Calls 10k/100k ครั้ง ไม่พบการสร้างหรือเชื่อมต่อใน CloudFormation ที่ตรวจสอบ |
+| Amazon Cognito | **Estimated: $0.00** | **Estimated: $0.00** | ตัวอย่างเดิมสมมติว่าใช้ Essentials และรวม MAU สูงสุด 10,000 ราย ยังไม่ทราบ Tier, MAU, SMS/MFA และ Advanced Security |
+| AWS Amplify | **Estimated: $0.00** | **Estimated: $12.75** | ตัวอย่างเดิมสมมติว่ามีปริมาณ Build/ข้อมูลที่ให้บริการรวมอยู่แล้ว ยังไม่ทราบ Plan, Build Minutes และ GB Served จริง |
+| CloudWatch Logs | **Estimated: $0.50** | **Estimated: $5.00** | ตัวอย่างเดิมคำนวณจาก Log Ingestion 1/10 GB ที่ `$0.50/GB` ยังไม่ทราบปริมาณ Ingestion, Retention และค่า Query จริง |
+| ยอดรวมตัวอย่างทุก Service | **Estimated: $49.52** | **Estimated: $76.24** | ผลรวมจากแบบจำลองเดิม ซึ่งรวม Secrets Manager ที่ยังไม่ได้ยืนยันว่าใช้งาน และ RDS แบบประมาณการเดิม `$14.71` **ไม่ใช่ใบแจ้งหนี้จริงและไม่ใช่ Forecast** ห้ามนำไปเปรียบเทียบโดยตรงกับ Actual RDS `$23.88` |
 
-Illustrative NAT processing comparison (not an observed account saving): assume one NAT Gateway, 100,000 file opens/month at an average 1 MB each, and another 5 GB/month of unrelated egress. If the old Lambda stream path routed the object reads through NAT, file traffic adds 100 GB processed; the new browser-to-S3 path bypasses that NAT traffic. At the example `$0.045/GB` rate:
+ยอดรวมแบบจำลองเดิมที่ไม่รวม Secrets Manager ในอนาคตอยู่ที่ **Estimated** `$49.07` สำหรับ 1× และ `$75.34` สำหรับ 10× แต่ยังรวมยอด RDS แบบประมาณการเดิม และห้ามนำเสนอว่าเป็นยอดรวมปัจจุบันที่เกิดขึ้นจริง ขณะนี้ยังไม่มียอดรวมทุก Service ที่ตรวจสอบยืนยันได้ (**Unknown**)
 
-| Traffic case | Before: Lambda stream via NAT | After: pre-signed browser → S3 | Modeled NAT processing reduction |
+ยอดตัวอย่างเหล่านี้ไม่รวม หรือยังไม่ได้ตรวจสอบรายการต่อไปนี้: ภาษี, พื้นที่จัดเก็บ Backup, CPU Credits, Public IPv4, S3 Internet Egress/Retrieval, การรับส่งข้อมูลข้าม AZ/Region, ค่า CloudWatch Storage/Query, บริการเสริมของ Cognito, เครดิตของบัญชี และสิทธิ์การใช้งานตาม Tier/Free Tier ค่าใช้จ่ายจริงของรายการเหล่านี้ยังเป็น **Unknown**
+
+## 3 อันดับองค์ประกอบค่าใช้จ่ายของ RDS (การจัดอันดับเบื้องต้น)
+
+**การจัดอันดับเบื้องต้นจากหลักฐาน RDS ที่ได้รับเท่านั้น ไม่ใช่การจัดอันดับ AWS Service ทั้งบัญชี**
+
+1. **Actual — RDS Extended Support: $21.69** ในข้อมูล Cost Explorer เดือนพฤศจิกายน 2026 ที่ได้รับ เป็นรายการค่าใช้จ่าย RDS ที่สูงที่สุดในข้อมูลชุดนี้
+2. **Actual — ค่าใช้งาน RDS Instance: $1.84** ในช่วงเวลาเดียวกัน
+3. **Actual — ค่า GP2 Storage ของ RDS: $0.35** ในช่วงเวลาเดียวกัน
+
+ทั้งสามรายการรวมกันเท่ากับยอด RDS `$23.88` ที่ได้รับ การจัดอันดับนี้เป็นเพียงการจัดอันดับองค์ประกอบภายใน RDS สำหรับช่วงเวลาที่เลือกเท่านั้น ยังไม่สามารถจัดอันดับ NAT, Lambda, S3, CloudWatch, Cognito และ Amplify ว่าสูงหรือต่ำกว่ารายการเหล่านี้ได้ จนกว่าจะมีข้อมูล Cost Explorer/Billing ของบริการเหล่านั้นในช่วงเวลาเดียวกัน วันที่เรียกเก็บเงินที่แน่นอนและช่วงเวลาที่ทรัพยากรเปิดใช้งานยังไม่ได้รับการยืนยัน ดังนั้นนี่จึงเป็นการจัดอันดับเบื้องต้นเฉพาะช่วงเวลา ไม่ใช่การจัดอันดับตามค่าใช้จ่ายเฉลี่ยต่อเดือน
+
+## สถานการณ์จำลองและวิธีคำนวณการขยายตัว
+
+ให้ใช้ Baseline 1× ที่วัดได้จากช่วงเวลาซึ่งเป็นตัวแทนการใช้งานจริงและระบุช่วงเวลาไว้อย่างชัดเจน บันทึกจำนวน Request แยกตาม Route และ Method, Billed Duration/Memory ของ Lambda, จำนวนการดำเนินการกับไฟล์และปริมาณข้อมูล, S3 Storage/Requests/Egress, ปริมาณข้อมูลที่ NAT ประมวลผล, การใช้งานและพื้นที่ของ RDS, Log Ingestion, Cognito MAU และการใช้งาน Build/Delivery ของ Amplify จากนั้นกำหนด 10× เป็นสิบเท่าของตัวชี้วัดปริมาณงานแต่ละรายการภายในช่วงเวลาที่เทียบเคียงกัน
+
+ห้ามคูณค่าใช้จ่ายของทุก Service ด้วยสิบโดยตรง ให้คำนวณแต่ละองค์ประกอบตามหน่วยที่ใช้เรียกเก็บเงินจริง ดังนี้
+
+- **ค่าใช้จ่ายตามปริมาณการใช้งาน:** ใช้การเปลี่ยนแปลงของตัวชี้วัดที่วัดได้ เช่น จำนวน Request หรือ GB ที่ประมวลผล คูณกับอัตราปัจจุบันของ Region/ผลิตภัณฑ์ และตรวจสอบ Tier/สิทธิ์ใช้งานฟรี
+- **ค่าใช้จ่ายคงที่/ทรัพยากรที่จัดเตรียมไว้:** คงค่าเดิมได้เฉพาะกรณีที่ตั้งใจไม่เพิ่มกำลังรองรับ พร้อมระบุความเสี่ยงด้านการรองรับ Availability และ Performance ชั่วโมงการทำงานของ RDS Instance, NAT และ Capacity ที่จัดเตรียมไว้ไม่ได้เพิ่มตามจำนวน Request แบบเส้นตรงโดยอัตโนมัติ
+- **ค่าใช้จ่ายตามเกณฑ์หรือขั้นบันได:** ประเมิน Tier, Storage Class, ระดับการขยายตัว, Concurrency หรือ Capacity ใหม่เมื่อปริมาณงานเพิ่มเป็น 10×
+- **ข้อมูลที่ยังไม่ทราบ (Unknown):** ให้คงสถานะ Unknown จนกว่าจะเก็บข้อมูลการใช้งานและหลักฐานราคาได้ ห้ามเติมค่าจากการคาดเดา
+
+เพื่อให้ทำซ้ำและตรวจสอบได้ ต้องแนบช่วงเวลา, Region, หน่วย, แหล่งข้อมูล และสูตรของข้อมูลนำเข้าแต่ละรายการ ตัวเลขตัวอย่าง 1×/10× ในตารางก่อนหน้าเก็บไว้เป็นค่าประมาณ (Estimated) เท่านั้น ไม่ได้ยืนยันว่าเป็น Baseline ที่วัดได้จริง
+
+## แนวทางลดต้นทุนที่เลือก: Issue #91 การใช้ S3 Pre-signed URL สำหรับไฟล์โดยตรง
+
+เส้นทางการทำงานใน Code สามารถตรวจสอบสิทธิ์คำขอผ่าน API และส่งคืน Pre-signed URL ของ S3 ที่มีอายุจำกัดได้ เอกสารก่อนหน้าระบุ TTL 300 วินาทีสำหรับคำขอที่ผ่านการยืนยันตัวตน และ 120 วินาทีสำหรับ Share Link แต่ต้องตรวจสอบค่า TTL เหล่านี้กับ Implementation ปัจจุบันก่อนนำไปใช้ในเอกสารส่งงาน การส่งไฟล์ระหว่าง Browser กับ S3 โดยตรงอาจลดเวลาที่ Lambda ต้องใช้ในการส่งเนื้อหาไฟล์ และอาจลดจำนวนไบต์ที่ผ่าน NAT หากเส้นทางเดิมส่ง Traffic ของ Object ผ่าน NAT อย่างไรก็ตาม วิธีนี้ไม่ได้ลดค่า S3 Storage, Request หรือ Internet Data Transfer โดยอัตโนมัติ จำนวนเงินที่ประหยัดได้ยังเป็น **Unknown** จนกว่าจะวัดผลก่อน/หลังและยืนยันเส้นทาง Network จริง
+
+สูตรคำนวณส่วนประหยัดของ Lambda (ข้อมูลนำเข้าทั้งหมดเป็น **Unknown** จนกว่าจะวัดได้):
+
+`monthly file opens × (old billed GB-seconds per open − new billed GB-seconds per open) × current regional Lambda GB-second rate`
+
+ตัวอย่าง NAT ก่อนหน้านี้สมมติว่ามี NAT 1 ตัว, เปิดไฟล์ 100,000 ครั้งต่อเดือน, ขนาด Object เฉลี่ย 1 MB และมี Egress อื่นอีก 5 GB ทั้งหมดเป็น **สมมติฐานประมาณการ (Estimated assumptions)** ไม่ใช่ข้อมูลการใช้งาน DocuFlow ที่วัดได้ ภายใต้อัตราตัวอย่างเดิม `$0.045/hour` และ `$0.045/GB` จะคำนวณได้ดังนี้
+
+| กรณี Traffic | ก่อนปรับ: ส่งไฟล์ผ่าน Lambda/NAT (Estimated) | หลังปรับ: Browser → S3 (Estimated) | ปริมาณ NAT Processing ที่คาดว่าลดลง (Estimated) |
 |---|---:|---:|---:|
-| 1× | 105 GB; `$32.85 + (105 × $0.045) = $37.58` | 5 GB; `$32.85 + (5 × $0.045) = $33.08` | 100 GB × $0.045 = **$4.50/month** |
-| 10× | 1,050 GB; `$32.85 + (1,050 × $0.045) = $80.10` | 50 GB; `$32.85 + (50 × $0.045) = $35.10` | 1,000 GB × $0.045 = **$45.00/month** |
+| ตัวอย่าง 1× | 105 GB; `$32.85 + (105 × $0.045) = $37.58` | 5 GB; `$32.85 + (5 × $0.045) = $33.08` | `100 GB × $0.045 = $4.50/month` |
+| ตัวอย่าง 10× | 1,050 GB; `$32.85 + (1,050 × $0.045) = $80.10` | 50 GB; `$32.85 + (50 × $0.045) = $35.10` | `1,000 GB × $0.045 = $45.00/month` |
 
-This assumes the old S3 GET path actually used NAT and the new direct browser path does not. The template does not define routes, so this estimate is conditional; S3 internet data transfer still applies and is excluded. Lambda duration savings are not priced because no #89 Before/After timings exist.
+แบบจำลองแบบมีเงื่อนไขนี้สมมติว่า Traffic การ GET จาก S3 เดิมวิ่งผ่าน NAT และเส้นทาง Browser โดยตรงช่วยหลีกเลี่ยง NAT ได้ แต่ Template ไม่ได้ระบุ Route ของระบบ และยังไม่รวมค่า S3 Internet Transfer ขณะนี้ยังไม่มีผลการวัด Before/After จาก Issue #89 ดังนั้นค่าการประหยัด Lambda Duration และ NAT ที่วัดได้จริงยังเป็น **Unknown** การใช้ S3 Gateway VPC Endpoint ภายใน Region เดียวกันเป็นทางเลือกที่ควรพิจารณา หลังยืนยัน Route Table, Region ของ Bucket, Security Policy และเส้นทาง Network ปัจจุบันแล้วเท่านั้น
 
-**Measured savings: not available yet.** The `docs/v6/performance-plan.md` records the Before/After matrix; raw Before results, performance timings, CloudWatch windows, and the post-change run are not present. Do not claim a dollar reduction until both runs use the same environment and file sizes. The S3 Gateway VPC Endpoint is a follow-up candidate if Lambda uses NAT to reach same-region S3: the gateway endpoint has no hourly or data-processing fee, but route tables and bucket region must be verified before enabling it. It saves only applicable NAT traffic and does not remove transfer/storage charges.
+## การเปรียบเทียบข้อแลกเปลี่ยนของแต่ละทางเลือก
 
-## Trade-offs
+ข้อเท็จจริงด้านล่างอธิบายผลทั่วไปของสถาปัตยกรรมหรือ Configuration ที่พบใน Repository ส่วนผลด้านค่าใช้จ่ายและผลลัพธ์ของแต่ละทางเลือกเป็น **สมมติฐานที่ต้องตรวจสอบ** เว้นแต่จะมีหลักฐานจาก Billing และการทดสอบรองรับ ห้ามเลือกแนวทางใดโดยลดมาตรการความปลอดภัยหรือเป้าหมายด้านความพร้อมใช้งานที่ระบบจำเป็นต้องมี
 
-| Option | Cost effect | Security | Availability | Performance |
+| ทางเลือก | ค่าใช้จ่าย (Cost) | ความปลอดภัย (Security) | ความพร้อมใช้งาน (Availability) | ประสิทธิภาพ (Performance) |
 |---|---|---|---|---|
-| Pre-signed S3 URL for file bytes (implemented in #91 working changes) | Reduces Lambda duration; may reduce NAT processing when prior data path used NAT | Authorization stays in API; URL is a bearer credential during its short TTL | S3 transfer no longer depends on Lambda response streaming; still depends on S3 and correct CORS | Large files avoid Lambda buffering/streaming bottleneck and response limit |
-| S3 Gateway VPC Endpoint | No endpoint hourly fee; can avoid NAT processing for same-region S3 routes | Keeps S3 traffic on AWS network; bucket policy can restrict via endpoint | Adds route dependency; endpoint is regional and must cover required route tables | Can reduce extra NAT hop |
-| Reduce NAT or replace with endpoints | Removes/lowers fixed NAT charge but needs all egress dependencies mapped | Can reduce public egress exposure; endpoints need least-privilege policies | Removing NAT breaks external Cognito/TU calls unless private connectivity or another egress path exists | May reduce latency to AWS services, not necessarily external services |
-| S3 lifecycle for old documents | Lower storage class cost over time | Retention and legal hold rules must be preserved | Archive restore takes longer and may incur retrieval cost | Slower retrieval for archived objects |
-| Reduce log retention / performance log volume | Lower log ingestion/storage cost | Keep required audit events and retention intact | Less diagnostic history | No request path impact; fewer timing details available later |
+| NAT Gateway เทียบกับ VPC Endpoint | **Unknown:** เปรียบเทียบชั่วโมง NAT และ GB จริงกับราคา Endpoint และปริมาณข้อมูลที่จะเปลี่ยนไปใช้ Endpoint S3 Gateway Endpoint ภายใน Region เดียวกันเป็นทางเลือกหนึ่ง แต่ IaC ไม่ได้ประกาศ NAT/Endpoint | Endpoint Policy และ Bucket Policy สามารถจำกัดการเข้าถึงได้ ต้องตรวจสอบ Least Privilege และห้ามถอดมาตรการควบคุม Egress ที่ระบบจำเป็นต้องใช้ | การถอด NAT อาจทำให้ Dependency ภายนอก เช่น Cognito/TU หรือบริการ Internet อื่นใช้งานไม่ได้ หากยังไม่มีเส้นทางทดแทน และ Endpoint จะเพิ่ม Dependency กับ Route Table | Endpoint อาจช่วยหลีกเลี่ยงเส้นทางผ่าน NAT สำหรับ Traffic ของ AWS Service ที่รองรับ ต้องทดสอบ Latency และ Throughput |
+| RDS Single-AZ เทียบกับ Multi-AZ | **Unknown:** RDS ปัจจุบันเป็น Single-AZ ต้องประเมินราคา Multi-AZ ตาม Region จริง รวม Storage, Backup และ Data Transfer | คง TLS, การจัดการ Credential และข้อจำกัด Network ให้เทียบเท่าเดิม | Multi-AZ อาจเพิ่มความทนทานต่อการขัดข้องและช่วยเรื่อง Failover ต้องทดสอบการเชื่อมต่อใหม่ของ Application และ Recovery Objective ก่อนเปลี่ยน | วัด Latency และพฤติกรรมของระบบระหว่าง Failover ห้ามสมมติว่าจะทำให้ Performance ดีขึ้น |
+| S3 Lifecycle / Storage Class | **Unknown:** เงินที่ประหยัดได้ขึ้นกับการกระจายอายุ/ขนาดไฟล์, ค่า Transition Request, ระยะเวลาจัดเก็บขั้นต่ำ และค่า Retrieval ไม่พบ Lifecycle Rule ใน Template ที่ตรวจสอบ | ต้องรักษาข้อกำหนดการเก็บเอกสาร, Legal Hold, Encryption และ Access Policy | Object ที่ถูกเก็บใน Archive อาจต้อง Restore และใช้เวลานานขึ้น ต้องยืนยันความต้องการด้านการกู้คืน | วัดเวลา Retrieval/Restore กับชนิดเอกสารตัวอย่าง |
+| ระยะเวลาเก็บ CloudWatch Log | **Unknown:** ต้องมีข้อมูลปริมาณ Ingest จริง, จำนวนวัน Retention และปริมาณ Query โดย Template กำหนด Retention ผ่าน Parameter แต่ยังไม่ทราบค่าที่ Deploy จริง | ห้ามลดระยะเวลาเก็บ Audit/Security Log โดยไม่มีการอนุมัติตามนโยบาย และต้องเก็บ Event ที่จำเป็นไว้ | การลด Retention ทำให้ช่วงเวลาสำหรับตรวจสอบเหตุการณ์ย้อนหลังสั้นลง | โดยทั่วไปไม่กระทบ Performance ของ Request โดยตรง แต่การลดรายละเอียด Log อาจทำให้วิเคราะห์ปัญหาได้ยากขึ้น |
+| Lambda Memory 256 / 512 / 1024 MB | **Unknown:** เปรียบเทียบ Billed Duration และ GB-seconds ที่แต่ละขนาดโดยใช้ Workload และอัตราปัจจุบันชุดเดียวกัน IaC กำหนด Memory ไว้ที่ 512 MB | คง IAM Permission, Input Validation และพฤติกรรมการบันทึก Log เดิม | ตรวจสอบ Timeout, Error Rate และ Concurrency ห้ามลด Capacity หากทำให้ความน่าเชื่อถือของระบบลดลง | Benchmark p50/p95 Duration, CPU/Memory Pressure, Throughput และ Load ที่เกิดกับ DB สำหรับทั้งสามขนาด |
+| Pre-signed S3 URL สำหรับส่งข้อมูลไฟล์ | **Unknown:** อาจลด Lambda GB-seconds และจำนวนไบต์ที่ผ่าน NAT ในกรณีที่เกี่ยวข้อง แต่ค่า S3 และ Internet Transfer ยังคงมีอยู่ | URL เป็น Bearer Credential ตลอดช่วง TTL ต้องคงการตรวจสอบสิทธิ์ผ่าน API, อายุ URL ที่สั้น และขอบเขต Object ที่เหมาะสม | การส่งไฟล์จะขึ้นกับ S3, อายุ URL และการเชื่อมต่อ Browser มากกว่าการส่งไฟล์ผ่าน Lambda | ไฟล์ขนาดใหญ่อาจหลีกเลี่ยงคอขวดจากการ Buffer/Stream ผ่าน Lambda ได้ ต้องยืนยันด้วยผลการวัด |
 
-## Next evidence to complete
+## ข้อมูลและหลักฐานที่ต้องเก็บเพิ่มเติมเพื่อให้การวิเคราะห์สมบูรณ์
 
-1. Export a Pricing Calculator estimate for current resources and 10× workload with saved assumptions.
-2. Capture sanitized Cost Explorer or billing line items for RDS, NAT, S3, Lambda, CloudWatch, Cognito and Amplify where available.
-3. Run the #89 baseline and post-#91 matrix; calculate per-file-open Lambda GB-seconds and network bytes.
-4. Confirm route tables and S3 bucket region before measuring an optional S3 Gateway Endpoint.
-5. Review lifecycle/retention and any endpoint changes with the team before applying to a shared environment.
+1. เก็บช่วงวันที่ Cost Explorer ที่เลือกให้แน่นอน สถานะ Billing การคิดเครดิต/ภาษี และ Timeline การสร้าง/ลบ RDS Resource พร้อมตรวจสอบว่ารายการค่าใช้จ่ายใดเป็นของฐานข้อมูลหลักและฐานข้อมูลทดสอบที่ถูกลบ
+2. ส่งออกข้อมูล Cost Explorer/Billing ที่ตัดข้อมูลลับแล้ว สำหรับ NAT, Lambda, S3, CloudWatch, Cognito และ Amplify ในช่วงเวลาเดียวกัน พร้อมบันทึกมิติของ Service และ Region
+3. เก็บ Configuration ของทรัพยากรที่ Deploy จริงโดยไม่เปิดเผย Secret ได้แก่ VPC/Subnet/Runtime/Memory/Timeout ของ Lambda; Route Table, NAT และ Endpoint; Class/Storage/AZ ของ RDS; Region/Storage/Lifecycle ของ S3; และ Retention ของ CloudWatch
+4. สร้าง Baseline 1× จากการวัด Workload ในช่วงเวลาที่เป็นตัวแทนการใช้งานจริง ได้แก่ จำนวน API, Lambda Duration, S3 Operations/Bytes, NAT Processed Bytes, RDS Utilization/Storage, Log Ingestion, Cognito MAU และ Amplify Delivery/Build Usage
+5. กำหนด Workload 10× โดยเพิ่มตัวชี้วัดแต่ละรายการจาก Baseline ที่วัดได้เป็นสิบเท่า และแยก Capacity คงที่กับ Threshold ของแต่ละ Tier ออกจากกัน
+6. ทดสอบ Benchmark โดยควบคุมเงื่อนไขให้เทียบกันได้ สำหรับ Lambda Memory 256/512/1024 MB และเส้นทางส่งไฟล์ของ Issue #89/#91 โดยคงข้อกำหนด Security และ Availability ให้เท่าเดิม พร้อมบันทึก p50/p95, Error, Bytes และ Billed Duration
+7. เปรียบเทียบเส้นทาง NAT กับ Endpoint หลังยืนยัน Region ของ Bucket, Route Table, Dependency ที่ต้องออก Internet, Endpoint Policy และผ่านการตรวจสอบ Security แล้วเท่านั้น
+8. จัดทำประมาณการด้วย Pricing Calculator ที่ตรงกับ Region และบัญชีจริง หลังยืนยัน Configuration และ Workload Input แล้ว พร้อมบันทึกสมมติฐานทั้งหมด และห้ามละเว้นค่าใช้จ่ายสำคัญโดยไม่ระบุเหตุผล
 
-## Sources
+## แหล่งข้อมูล
 
-- [AWS VPC pricing](https://aws.amazon.com/vpc/pricing/) and [NAT Gateway pricing details](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- [S3 Gateway Endpoint pricing and route behavior](https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html)
-- [AWS Lambda pricing](https://aws.amazon.com/lambda/pricing/)
-- [Amazon S3 pricing](https://aws.amazon.com/s3/pricing/)
-- [Amazon RDS for MySQL pricing](https://aws.amazon.com/rds/mysql/pricing/)
-- [AWS Secrets Manager pricing](https://aws.amazon.com/secrets-manager/pricing/), [Amazon Cognito pricing](https://aws.amazon.com/cognito/pricing/), [AWS Amplify pricing](https://aws.amazon.com/amplify/pricing/), [Amazon CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/)
+- ข้อมูล Configuration จาก AWS Console และ Cost Explorer ของ RDS เดือนพฤศจิกายน 2026 ที่ผู้ใช้ให้มา (ค่าที่ระบุว่า Actual ข้างต้นไม่ได้ดึงจาก AWS โดยตรงในระหว่างการปรับปรุงเอกสารแบบอ่านอย่างเดียวครั้งนี้)
+- Configuration ใน Repository: `infra/cloudformation/docuflow.json`, `infra/cloudformation/artifact-bucket.json`, `backend/db.js`, `backend/performanceMetrics.js`, `backend/server.js`, `backend/s3.js`, `frontend/js/cognito-config.js`, `amplify.yml`
+- [ราคา AWS VPC](https://aws.amazon.com/vpc/pricing/) และ [รายละเอียดการคิดราคา NAT Gateway](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
+- [ราคาและการทำงานของ S3 Gateway Endpoint](https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html)
+- [ราคา AWS Lambda](https://aws.amazon.com/lambda/pricing/)
+- [ราคา Amazon S3](https://aws.amazon.com/s3/pricing/)
+- [ราคา Amazon RDS for MySQL](https://aws.amazon.com/rds/mysql/pricing/)
+- [ราคา AWS Secrets Manager](https://aws.amazon.com/secrets-manager/pricing/), [ราคา Amazon Cognito](https://aws.amazon.com/cognito/pricing/), [ราคา AWS Amplify](https://aws.amazon.com/amplify/pricing/), [ราคา Amazon CloudWatch](https://aws.amazon.com/cloudwatch/pricing/)
 - [AWS Pricing Calculator](https://calculator.aws/)
