@@ -282,6 +282,9 @@ fileInput.addEventListener("change", async () => {
             input.value = value;
             if (!input.value) continue;
             hint.hidden = false;
+            if (input === docNoInput) {
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            }
             filled++;
         }
         if (filled) {

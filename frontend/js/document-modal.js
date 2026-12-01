@@ -1154,12 +1154,18 @@
             resubmit.disabled = state !== "RETURNED";
             resubmit.onclick = async () => {
                 if (resubmit.disabled) return;
+                const noteInput = document.getElementById("modalResubmitNote");
+                const note = noteInput.value.trim();
+                if (!note) {
+                    showAlert("กรุณาระบุว่าแก้ไขอะไรบ้างก่อนส่งอีกครั้ง", "error", "กรุณากรอกข้อมูล");
+                    noteInput.focus();
+                    return;
+                }
                 resubmit.disabled = true;
-                const note = document.getElementById("modalResubmitNote").value.trim();
                 try {
                     const response = await window.apiFetch(`${getApiBaseUrl()}/documents/${encodeURIComponent(doc.id)}/resubmit`, {
                         method: "POST", headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(note ? { note } : {})
+                        body: JSON.stringify({ note })
                     });
                     const result = await response.json().catch(() => ({}));
                     if (!response.ok) throw new Error(result.error || result.code || `ส่งเอกสารอีกครั้งไม่สำเร็จ (${response.status})`);
