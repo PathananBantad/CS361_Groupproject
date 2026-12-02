@@ -801,7 +801,7 @@
         if (btnNextStatusSpinner) btnNextStatusSpinner.hidden = false;
         if (btnAdminApplyStatus) btnAdminApplyStatus.disabled = true;
 
-        const token = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
+        const token = window.getDocuFlowAuthToken();
         const reqHeaders = { "Content-Type": "application/json" };
         if (token) {
             reqHeaders["Authorization"] = `Bearer ${token}`;
@@ -1807,7 +1807,7 @@ async function submitDocumentForward(documentId) {
 
     try {
         const apiBase = window.DocuFlowModal.getApiBaseUrl();
-        const authToken = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
+        const authToken = window.getDocuFlowAuthToken();
         const response = await window.apiFetch(`${apiBase}/documents/${documentId}/forward`, {
             method: "POST",
             headers: {

@@ -176,6 +176,36 @@ test("valid Cognito access tokens are verified and attached to the request", asy
     });
 });
 
+test("Cognito access tokens in the GET query string are rejected without verifier fallback", async () => {
+    await withCognitoEnvironment({
+        COGNITO_USER_POOL_ID: TEST_USER_POOL_ID,
+        COGNITO_APP_CLIENT_ID: TEST_APP_CLIENT_ID
+    }, async () => {
+        let verifyCalls = 0;
+        const cognitoVerifier = createLocalCognitoVerifier();
+        const middleware = createRequireCognitoAuth(() => ({
+            verify: async token => {
+                verifyCalls += 1;
+                return cognitoVerifier.verify(token);
+            }
+        }));
+        const req = {
+            method: "GET",
+            headers: {},
+            query: { token: signCognitoToken() }
+        };
+        const res = responseRecorder();
+        let nextCalls = 0;
+
+        await middleware(req, res, () => { nextCalls += 1; });
+
+        assert.equal(res.statusCode, 401);
+        assert.equal(nextCalls, 0);
+        assert.equal(verifyCalls, 0);
+        assert.equal(req.auth, undefined);
+    });
+});
+
 test("HS256, malformed, expired, wrong-issuer, wrong-client, and ID tokens are rejected without fallback", async () => {
     const now = Math.floor(Date.now() / 1000);
     const invalidSignatureParts = signCognitoToken().split(".");

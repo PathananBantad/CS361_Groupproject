@@ -104,9 +104,7 @@ function refreshCognitoSession() {
 
 window.getDocuFlowAuthToken = function () {
     return localStorage.getItem("docuflow_access_token") ||
-        localStorage.getItem("access_token") ||
-        localStorage.getItem("docuflow_id_token") ||
-        localStorage.getItem("id_token") || "";
+        localStorage.getItem("access_token") || "";
 };
 
 // Add the Cognito access token to protected API requests. The server remains

@@ -620,7 +620,7 @@ function renderTable(list, today) {
             if (!confirm("คุณแน่ใจหรือว่าต้องการลบเอกสารนี้? การลบจะไม่สามารถย้อนกลับได้")) return;
             try {
                 const apiBase = getApiBaseUrl();
-                const token = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
+                const token = window.getDocuFlowAuthToken();
                 const headers = {};
                 if (token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -726,7 +726,7 @@ function renderMobile(list, today) {
             if (!confirm("คุณแน่ใจหรือว่าต้องการลบเอกสารนี้? การลบจะไม่สามารถย้อนกลับได้")) return;
             try {
                 const apiBase = getApiBaseUrl();
-                const token = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
+                const token = window.getDocuFlowAuthToken();
                 const headers = {};
                 if (token) headers["Authorization"] = `Bearer ${token}`;
 

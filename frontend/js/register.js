@@ -539,7 +539,7 @@ registerForm.addEventListener("submit", async (event) => {
             is_official: isOfficial
         };
 
-        const token = localStorage.getItem("docuflow_access_token") || localStorage.getItem("access_token") || localStorage.getItem("docuflow_id_token") || localStorage.getItem("id_token") || "";
+        const token = window.getDocuFlowAuthToken();
         const docHeaders = {
             "Content-Type": "application/json"
         };

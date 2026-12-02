@@ -55,10 +55,7 @@ function getVerifier() {
 
 function createRequireCognitoAuth(verifierProvider = getVerifier) {
     return async function requireCognitoAuth(req, res, next) {
-        let authorization = req.headers.authorization;
-        if (!authorization && req.method === "GET" && typeof req.query?.token === "string") {
-            authorization = `Bearer ${req.query.token}`;
-        }
+        const authorization = req.headers.authorization;
 
         if (typeof authorization !== "string" || !/^Bearer\s+\S+$/i.test(authorization)) {
             return res.status(401).json({
