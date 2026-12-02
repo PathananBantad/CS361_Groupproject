@@ -1,0 +1,171 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "DocuFlow RDS MySQL 8.4 (Single-AZ, low cost). Publicly reachable, TLS required; Lambda runs outside the VPC so no NAT is needed.",
+  "Parameters": {
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "SubnetIds": {
+      "Type": "List<AWS::EC2::Subnet::Id>",
+      "Description": "Public subnets in at least two AZs."
+    },
+    "InstanceIdentifier": {
+      "Type": "String",
+      "Description": "RDS identifier",
+      "Default": "docuflow-dev-db"
+    },
+    "EngineVersion": {
+      "Type": "String",
+      "Description": "MySQL 8.4 minor version",
+      "Default": "8.4.13",
+      "AllowedPattern": "^8\\.4\\.\\d+$"
+    },
+    "DatabaseName": {
+      "Type": "String",
+      "Description": "Initial database",
+      "Default": "ems"
+    },
+    "MasterUsername": {
+      "Type": "String",
+      "Description": "Admin user (migrations only)",
+      "Default": "docuflow_admin",
+      "NoEcho": true
+    },
+    "MasterPassword": {
+      "Type": "String",
+      "Description": "Strong random password",
+      "NoEcho": true,
+      "MinLength": 24,
+      "MaxLength": 41
+    },
+    "AllowedCidr": {
+      "Type": "String",
+      "Description": "Lambda outside a VPC has no fixed IP, so the default is open; TLS and credentials protect access.",
+      "Default": "0.0.0.0/0"
+    }
+  },
+  "Resources": {
+    "SecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "DocuFlow RDS MySQL access",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 3306,
+            "ToPort": 3306,
+            "CidrIp": {
+              "Ref": "AllowedCidr"
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Application",
+            "Value": "DocuFlow"
+          }
+        ]
+      }
+    },
+    "SubnetGroup": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "DocuFlow RDS subnets",
+        "SubnetIds": {
+          "Ref": "SubnetIds"
+        },
+        "Tags": [
+          {
+            "Key": "Application",
+            "Value": "DocuFlow"
+          }
+        ]
+      }
+    },
+    "ParameterGroup": {
+      "Type": "AWS::RDS::DBParameterGroup",
+      "Properties": {
+        "Family": "mysql8.4",
+        "Description": "DocuFlow: TLS only; allow audit triggers with binlog enabled",
+        "Parameters": {
+          "require_secure_transport": "1",
+          "log_bin_trust_function_creators": "1",
+          "character_set_server": "utf8mb4",
+          "collation_server": "utf8mb4_unicode_ci"
+        },
+        "Tags": [
+          {
+            "Key": "Application",
+            "Value": "DocuFlow"
+          }
+        ]
+      }
+    },
+    "Database": {
+      "Type": "AWS::RDS::DBInstance",
+      "DeletionPolicy": "Snapshot",
+      "UpdateReplacePolicy": "Snapshot",
+      "Properties": {
+        "DBInstanceIdentifier": {
+          "Ref": "InstanceIdentifier"
+        },
+        "Engine": "mysql",
+        "EngineVersion": {
+          "Ref": "EngineVersion"
+        },
+        "EngineLifecycleSupport": "open-source-rds-extended-support-disabled",
+        "DBInstanceClass": "db.t4g.micro",
+        "AllocatedStorage": "20",
+        "StorageType": "gp3",
+        "StorageEncrypted": true,
+        "MultiAZ": false,
+        "PubliclyAccessible": true,
+        "DBName": {
+          "Ref": "DatabaseName"
+        },
+        "MasterUsername": {
+          "Ref": "MasterUsername"
+        },
+        "MasterUserPassword": {
+          "Ref": "MasterPassword"
+        },
+        "DBSubnetGroupName": {
+          "Ref": "SubnetGroup"
+        },
+        "VPCSecurityGroups": [
+          {
+            "Ref": "SecurityGroup"
+          }
+        ],
+        "DBParameterGroupName": {
+          "Ref": "ParameterGroup"
+        },
+        "CACertificateIdentifier": "rds-ca-rsa2048-g1",
+        "BackupRetentionPeriod": 1,
+        "EnablePerformanceInsights": false,
+        "MonitoringInterval": 0,
+        "AutoMinorVersionUpgrade": true,
+        "DeletionProtection": true,
+        "Tags": [
+          {
+            "Key": "Application",
+            "Value": "DocuFlow"
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "Endpoint": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Database",
+          "Endpoint.Address"
+        ]
+      }
+    }
+  }
+}

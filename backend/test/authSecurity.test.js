@@ -46,11 +46,13 @@ installCognitoTestVerifier();
 const app = require("../server");
 
 
+const allowedOrigin = "https://main.test-app.example.com";
 const ENV_KEYS = ["TU_API_KEY", "TU_APP_KEY", "TU_AUTH_DEV_BYPASS", "NODE_ENV", "CORS_ALLOWED_ORIGINS", "AUTH_JWT_SECRET"];
 const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]));
 function resetEnv() {
     for (const key of ENV_KEYS) delete process.env[key];
     process.env.TU_API_KEY = "test-tu-key";
+    process.env.CORS_ALLOWED_ORIGINS = allowedOrigin;
 }
 
 function request(server, { method = "GET", path: urlPath, headers = {}, body }) {
@@ -231,10 +233,10 @@ describe("Authentication & CORS API", () => {
 
     test("RS256 token ที่เซ็นด้วย key ปลอม -> 401", async () => {
         const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-        const h = b64url({ alg: "RS256", kid: "kKgOT+Ardsd5C+CGHIVHk6cQjo/nk9CHPc3qXrec/LQ=" });
+        const h = b64url({ alg: "RS256", kid: "forged-key" });
         const p = b64url({
-            sub: "s", username: "u", token_use: "access", client_id: "7onljgop56a811chbidtuppffq",
-            iss: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_ySsGHRKUQ", exp: now() + 3600
+            sub: "s", username: "u", token_use: "access", client_id: "test-app-client",
+            iss: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_testPool", exp: now() + 3600
         });
         const sig = crypto.sign("RSA-SHA256", Buffer.from(`${h}.${p}`), privateKey).toString("base64url");
         const res = await request(server, { path: protectedPath, headers: auth(`${h}.${p}.${sig}`) });
@@ -253,7 +255,6 @@ describe("Authentication & CORS API", () => {
     });
 
     // ---------- CORS ----------
-    const allowedOrigin = "https://main.d1lgsgtezmr2a0.amplifyapp.com";
     const evilOrigin = "https://evil.example.com";
 
     test("CORS: Origin ที่อนุญาต -> ได้ Access-Control-Allow-Origin ตรงกับ Origin", async () => {

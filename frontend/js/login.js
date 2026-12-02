@@ -60,6 +60,36 @@ function navigateToDashboard() {
     window.location.href = `/html/${page}`;
 }
 
+// บัญชีที่ใช้รหัสผ่านชั่วคราว: เก็บ CognitoUser ไว้จนกว่าจะตั้งรหัสผ่านใหม่สำเร็จ
+let pendingPasswordUser = null;
+
+function completeNewPassword(newPassword) {
+    loginButton.disabled = true;
+    loginButtonText.textContent = "SAVING...";
+    pendingPasswordUser.completeNewPasswordChallenge(newPassword, {}, {
+        onSuccess: () => {
+            // เข้าสู่ระบบใหม่ผ่าน Backend เพื่อให้ผูกบัญชีกับตาราง users ตามปกติ
+            pendingPasswordUser = null;
+            usernameInput.readOnly = false;
+            passwordInput.autocomplete = "current-password";
+            loginButton.disabled = false;
+            loginForm.requestSubmit();
+        },
+        onFailure: (error) => {
+            loginMessage.textContent = error.message || "ตั้งรหัสผ่านใหม่ไม่สำเร็จ";
+            loginButton.disabled = false;
+            loginButtonText.textContent = "SET NEW PASSWORD";
+            // session ของ challenge หมดอายุ: เริ่มเข้าสู่ระบบใหม่
+            if (error.code === "NotAuthorizedException" || error.code === "CodeMismatchException") {
+                pendingPasswordUser = null;
+                usernameInput.readOnly = false;
+                passwordInput.value = "";
+                loginButtonText.textContent = "SIGN IN";
+            }
+        }
+    });
+}
+
 // เข้าสู่ระบบด้วย AWS Cognito
 if (loginForm) {
     loginForm.addEventListener("submit", async (event) => {
@@ -80,6 +110,11 @@ if (loginForm) {
         if (!password) {
             loginMessage.textContent = "กรุณากรอกรหัสผ่าน";
             passwordInput.focus();
+            return;
+        }
+
+        if (pendingPasswordUser) {
+            completeNewPassword(password);
             return;
         }
 
@@ -211,11 +246,16 @@ if (loginForm) {
             },
 
             newPasswordRequired: () => {
+                pendingPasswordUser = cognitoUser;
+                usernameInput.readOnly = true;
+                passwordInput.value = "";
+                passwordInput.autocomplete = "new-password";
+                passwordInput.focus();
                 loginMessage.textContent =
-                    "บัญชีนี้ต้องเปลี่ยนรหัสผ่านก่อน กรุณาตั้งรหัสผ่านใหม่ผ่านขั้นตอนของ Cognito";
+                    "เข้าใช้ครั้งแรก: กรุณากรอกรหัสผ่านใหม่ในช่อง Password (อย่างน้อย 8 ตัว มีพิมพ์ใหญ่ พิมพ์เล็ก ตัวเลข และสัญลักษณ์)";
 
                 loginButton.disabled = false;
-                loginButtonText.textContent = "SIGN IN";
+                loginButtonText.textContent = "SET NEW PASSWORD";
             }
         });
     });

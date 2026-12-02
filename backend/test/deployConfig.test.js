@@ -228,7 +228,7 @@ test("deployment configuration validates environment-specific resources and orig
         );
     });
 
-    await t.test("requires explicit VPC resources for each target environment", () => {
+    await t.test("VPC is optional but must be configured as a complete pair", () => {
         const withoutSubnets = { ...validConfig };
         delete withoutSubnets.VPC_SUBNET_IDS;
         assert.throws(() => getRequiredDeploymentConfig(withoutSubnets), /VPC_SUBNET_IDS/);
@@ -236,6 +236,14 @@ test("deployment configuration validates environment-specific resources and orig
         const withoutSecurityGroups = { ...validConfig };
         delete withoutSecurityGroups.VPC_SECURITY_GROUP_IDS;
         assert.throws(() => getRequiredDeploymentConfig(withoutSecurityGroups), /VPC_SECURITY_GROUP_IDS/);
+
+        const outsideVpc = { ...validConfig, VPC_SUBNET_IDS: "", VPC_SECURITY_GROUP_IDS: "" };
+        const parsed = getRequiredDeploymentConfig(outsideVpc);
+        assert.deepEqual(parsed.vpcSubnetIds, []);
+        const values = Object.fromEntries(buildCloudFormationParameters(parsed, "k.zip")
+            .map(p => [p.ParameterKey, p.ParameterValue]));
+        assert.equal(values.VpcSubnetIds, "");
+        assert.equal(values.VpcSecurityGroupIds, "");
     });
 
     await t.test("rejects unsupported environment and invalid CORS origins", () => {
@@ -262,10 +270,10 @@ test("deployment configuration validates environment-specific resources and orig
 
 test("AWS credential and identity validation supports temporary session credentials", () => {
     const temporaryCredentials = {
-        AWS_ACCESS_KEY_ID: "academy-access-key",
-        AWS_SECRET_ACCESS_KEY: "academy-secret-key",
-        AWS_SESSION_TOKEN: "academy-session-token",
-        AWS_PROFILE: "academy"
+        AWS_ACCESS_KEY_ID: "test-access-key",
+        AWS_SECRET_ACCESS_KEY: "test-secret-key",
+        AWS_SESSION_TOKEN: "test-session-token",
+        AWS_PROFILE: "test-profile"
     };
     const awsEnvironment = createAwsEnvironment(
         { AWS_REGION: "us-east-1" },
@@ -284,7 +292,7 @@ test("AWS credential and identity validation supports temporary session credenti
         assert.equal(options.env, awsEnvironment);
         return JSON.stringify({
             Account: "123456789012",
-            Arn: "arn:aws:sts::123456789012:assumed-role/academy/session"
+            Arn: "arn:aws:sts::123456789012:assumed-role/deploy/session"
         });
     }, awsEnvironment, "123456789012");
 
@@ -598,18 +606,18 @@ test("CloudFormation templates declare required protected and retained resources
     assert.ok(applicationTemplate.Parameters.CognitoAppClientId);
     assert.equal(applicationTemplate.Parameters.VpcSubnetIds.Type, "CommaDelimitedList");
     assert.equal(applicationTemplate.Parameters.VpcSecurityGroupIds.Type, "CommaDelimitedList");
-    assert.equal(Object.hasOwn(applicationTemplate.Parameters.VpcSubnetIds, "Default"), false);
-    assert.equal(Object.hasOwn(applicationTemplate.Parameters.VpcSecurityGroupIds, "Default"), false);
-    assert.deepEqual(appResources.ApiFunction.Properties.VpcConfig, {
+    assert.equal(applicationTemplate.Parameters.VpcSubnetIds.Default, "");
+    assert.equal(applicationTemplate.Parameters.VpcSecurityGroupIds.Default, "");
+    assert.equal(applicationTemplate.Parameters.LogRetentionDays.Default, 7);
+    assert.deepEqual(appResources.ApiFunction.Properties.VpcConfig["Fn::If"], ["UseVpc", {
         SubnetIds: { Ref: "VpcSubnetIds" },
         SecurityGroupIds: { Ref: "VpcSecurityGroupIds" }
-    });
+    }, { Ref: "AWS::NoValue" }]);
     assert.equal(appResources.ApiFunction.Properties.Environment.Variables.DB_SSL, "true");
     const executionPolicy = appResources.LambdaExecutionRole.Properties.Policies[0]
         .PolicyDocument.Statement;
-    const vpcPermissions = executionPolicy.find(statement =>
-        statement.Sid === "LambdaVpcNetworkInterfaceAccess"
-    );
+    const vpcPermissions = executionPolicy
+        .find(statement => statement["Fn::If"]?.[0] === "UseVpc")["Fn::If"][1];
     assert.deepEqual(vpcPermissions.Action, [
         "ec2:CreateNetworkInterface",
         "ec2:DescribeNetworkInterfaces",
@@ -649,6 +657,45 @@ test("CloudFormation templates declare required protected and retained resources
         ),
         false
     );
+});
+
+test("database template stays low-cost, TLS-only and on MySQL 8.4", () => {
+    const template = JSON.parse(fs.readFileSync(
+        path.resolve(__dirname, "../../infra/cloudformation/database.json"), "utf8"
+    ));
+    const db = template.Resources.Database.Properties;
+    assert.match(template.Parameters.EngineVersion.Default, /^8\.4\./);
+    assert.equal(db.DBInstanceClass, "db.t4g.micro");
+    assert.equal(db.MultiAZ, false);
+    assert.equal(db.AllocatedStorage, "20");
+    assert.equal(db.StorageType, "gp3");
+    assert.equal(db.BackupRetentionPeriod, 1);
+    assert.equal(db.EnablePerformanceInsights, false);
+    assert.equal(db.MonitoringInterval, 0);
+    assert.equal(Object.hasOwn(db, "MaxAllocatedStorage"), false);
+    assert.equal(template.Parameters.MasterPassword.NoEcho, true);
+    const parameters = template.Resources.ParameterGroup.Properties.Parameters;
+    assert.equal(parameters.require_secure_transport, "1");
+    assert.equal(parameters.log_bin_trust_function_creators, "1");
+    assert.equal(template.Resources.ParameterGroup.Properties.Family, "mysql8.4");
+});
+
+test("no template creates a NAT gateway", () => {
+    const root = path.resolve(__dirname, "../../infra/cloudformation");
+    for (const file of fs.readdirSync(root)) {
+        assert.doesNotMatch(fs.readFileSync(path.join(root, file), "utf8"), /AWS::EC2::NatGateway/, file);
+    }
+});
+
+test("Cognito groups in the identity template match the backend role mapping", () => {
+    const { ROLES, cognitoGroupForRole } = require("../documentAuthorization");
+    const template = JSON.parse(fs.readFileSync(
+        path.resolve(__dirname, "../../infra/cloudformation/identity.json"), "utf8"
+    ));
+    const groups = Object.values(template.Resources)
+        .filter(resource => resource.Type === "AWS::Cognito::UserPoolGroup")
+        .map(resource => resource.Properties.GroupName);
+    assert.deepEqual(groups.sort(), ROLES.map(cognitoGroupForRole).sort());
 });
 
 test("deployment health validation treats unhealthy responses as failures", () => {

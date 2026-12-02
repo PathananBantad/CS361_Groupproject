@@ -99,6 +99,13 @@ test("deploy workflow maps required VPC repository variables into job environmen
     assert.match(workflow, /^      VPC_SECURITY_GROUP_IDS: \$\{\{ vars\.VPC_SECURITY_GROUP_IDS \}\}$/m);
 });
 
+test("deploy workflow uses GitHub OIDC instead of stored AWS keys", () => {
+    const workflow = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows/deploy.yml"), "utf8");
+    assert.match(workflow, /id-token: write/);
+    assert.match(workflow, /role-to-assume: \$\{\{ vars\.AWS_DEPLOY_ROLE_ARN \}\}/);
+    assert.doesNotMatch(workflow, /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN/);
+});
+
 test("service verification requires the configured AWS caller account", () => {
     const config = getVerificationConfig(validTarget);
     let receivedArgs;

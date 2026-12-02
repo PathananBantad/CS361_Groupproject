@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS documents (
     file_key VARCHAR(255) NULL,
     owner_id INT NULL,
     assignee_id INT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_doc_assignee (assignee_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 4. ตาราง document_files (ไฟล์แนบเอกสาร)
@@ -95,9 +96,12 @@ CREATE TABLE IF NOT EXISTS roles (
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(100) NOT NULL UNIQUE,
-    email VARCHAR(150) NOT NULL UNIQUE,
+    email VARCHAR(150) NULL,
     full_name VARCHAR(150) NOT NULL,
-    is_active BOOLEAN DEFAULT TRUE,
+    password VARCHAR(255) NULL,
+    role VARCHAR(50) NULL,
+    cognito_sub VARCHAR(100) NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

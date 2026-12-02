@@ -1,0 +1,165 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "DocuFlow Cognito User Pool, public app client and role groups.",
+  "Parameters": {
+    "UserPoolName": {
+      "Type": "String",
+      "Description": "Pool name",
+      "Default": "docuflow-dev"
+    },
+    "PostAuthenticationLambdaArn": {
+      "Type": "String",
+      "Description": "Set after the API stack exists to attach the trigger.",
+      "Default": ""
+    }
+  },
+  "Conditions": {
+    "HasTrigger": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "PostAuthenticationLambdaArn"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "UserPool": {
+      "Type": "AWS::Cognito::UserPool",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "UserPoolName": {
+          "Ref": "UserPoolName"
+        },
+        "UserPoolTier": "LITE",
+        "UsernameAttributes": [
+          "email"
+        ],
+        "UsernameConfiguration": {
+          "CaseSensitive": false
+        },
+        "AdminCreateUserConfig": {
+          "AllowAdminCreateUserOnly": true
+        },
+        "Policies": {
+          "PasswordPolicy": {
+            "MinimumLength": 8,
+            "RequireUppercase": true,
+            "RequireLowercase": true,
+            "RequireNumbers": true,
+            "RequireSymbols": true,
+            "TemporaryPasswordValidityDays": 14
+          }
+        },
+        "LambdaConfig": {
+          "Fn::If": [
+            "HasTrigger",
+            {
+              "PostAuthentication": {
+                "Ref": "PostAuthenticationLambdaArn"
+              }
+            },
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        },
+        "AccountRecoverySetting": {
+          "RecoveryMechanisms": [
+            {
+              "Name": "admin_only",
+              "Priority": 1
+            }
+          ]
+        }
+      }
+    },
+    "AppClient": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "Properties": {
+        "ClientName": "docuflow-web",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        },
+        "GenerateSecret": false,
+        "ExplicitAuthFlows": [
+          "ALLOW_USER_SRP_AUTH",
+          "ALLOW_USER_PASSWORD_AUTH",
+          "ALLOW_REFRESH_TOKEN_AUTH"
+        ],
+        "PreventUserExistenceErrors": "ENABLED"
+      }
+    },
+    "GroupAdmin": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "GroupName": "Admin",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        }
+      }
+    },
+    "GroupExecutive": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "GroupName": "Executive",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        }
+      }
+    },
+    "GroupDocumentReceiver": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "GroupName": "DocumentReceiver",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        }
+      }
+    },
+    "GroupBranchHead": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "GroupName": "BranchHead",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        }
+      }
+    },
+    "GroupResponsiblePerson": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "GroupName": "ResponsiblePerson",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        }
+      }
+    },
+    "GroupStaffInstructor": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "GroupName": "Staff/Instructor",
+        "UserPoolId": {
+          "Ref": "UserPool"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "UserPoolId": {
+      "Value": {
+        "Ref": "UserPool"
+      }
+    },
+    "AppClientId": {
+      "Value": {
+        "Ref": "AppClient"
+      }
+    }
+  }
+}

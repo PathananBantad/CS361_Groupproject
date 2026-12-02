@@ -47,6 +47,23 @@ function parseVpcResourceIds(value, variableName, prefix, minimumCount) {
   return resourceIds;
 }
 
+// ไม่ตั้งทั้งคู่ = Lambda อยู่นอก VPC (ไม่ต้องใช้ NAT); ตั้งแค่ตัวเดียวถือเป็นการตั้งค่าผิด
+function parseVpcConfig(config) {
+  if (!getFirstConfiguredValue(config.VPC_SUBNET_IDS) &&
+      !getFirstConfiguredValue(config.VPC_SECURITY_GROUP_IDS)) {
+    return { vpcSubnetIds: [], vpcSecurityGroupIds: [] };
+  }
+  return {
+    vpcSubnetIds: parseVpcResourceIds(config.VPC_SUBNET_IDS, "VPC_SUBNET_IDS", "subnet", 2),
+    vpcSecurityGroupIds: parseVpcResourceIds(
+      config.VPC_SECURITY_GROUP_IDS,
+      "VPC_SECURITY_GROUP_IDS",
+      "sg",
+      1
+    )
+  };
+}
+
 function getRequiredDatabaseConfig(config) {
   const databaseConfig = {
     DB_HOST: getFirstConfiguredValue(config.DB_HOST),
@@ -196,18 +213,7 @@ function getRequiredDeploymentConfig(config) {
     expectedAccountId,
     lambdaRoleArn,
     performanceTimingLogs,
-    vpcSubnetIds: parseVpcResourceIds(
-      config.VPC_SUBNET_IDS,
-      "VPC_SUBNET_IDS",
-      "subnet",
-      2
-    ),
-    vpcSecurityGroupIds: parseVpcResourceIds(
-      config.VPC_SECURITY_GROUP_IDS,
-      "VPC_SECURITY_GROUP_IDS",
-      "sg",
-      1
-    )
+    ...parseVpcConfig(config)
   };
 }
 

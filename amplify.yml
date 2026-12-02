@@ -11,6 +11,7 @@ applications:
             - cp html/index.html dist/index.html
             - cp -r css dist/
             - cp -r js dist/
+            - if [ -n "$DOCUFLOW_API_URL" ]; then node ../scripts/generate-frontend-env.js dist/js/env.js; fi
       artifacts:
         baseDirectory: dist
         files:

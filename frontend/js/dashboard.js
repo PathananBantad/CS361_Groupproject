@@ -41,7 +41,7 @@ function getApiBaseUrl() {
     if (typeof window.resolveApiBaseUrl === "function") {
         return window.resolveApiBaseUrl();
     }
-    const base = window.API_BASE_URL || "https://utvhg6d6o3.execute-api.us-east-1.amazonaws.com";
+    const base = window.API_BASE_URL || "";
     return base.endsWith("/api") ? base : `${base}/api`;
 }
 

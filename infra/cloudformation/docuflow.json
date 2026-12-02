@@ -25,11 +25,13 @@
     },
     "VpcSubnetIds": {
       "Type": "CommaDelimitedList",
-      "Description": "Private subnets for the Lambda in the target environment."
+      "Default": "",
+      "Description": "Subnets for the Lambda. Leave empty (with VpcSecurityGroupIds) to run outside a VPC without NAT."
     },
     "VpcSecurityGroupIds": {
       "Type": "CommaDelimitedList",
-      "Description": "Security groups for the Lambda in the target environment."
+      "Default": "",
+      "Description": "Security groups for the Lambda. Leave empty to run outside a VPC."
     },
     "DocumentBucketMode": {
       "Type": "String",
@@ -107,7 +109,7 @@
     },
     "LogRetentionDays": {
       "Type": "Number",
-      "Default": 30,
+      "Default": 7,
       "AllowedValues": [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365]
     },
     "PerformanceTimingLogs": {
@@ -119,10 +121,15 @@
     "LambdaRoleArn": {
       "Type": "String",
       "Default": "",
-      "Description": "Existing Lambda execution role ARN (e.g. AWS Academy LabRole, where iam:CreateRole is denied). Leave empty to create a scoped role."
+      "Description": "Existing Lambda execution role ARN. Leave empty to create a scoped role."
     }
   },
   "Conditions": {
+    "UseVpc": {
+      "Fn::Not": [
+        { "Fn::Equals": [{ "Fn::Join": ["", { "Ref": "VpcSubnetIds" }] }, ""] }
+      ]
+    },
     "CreateDocumentBucket": {
       "Fn::Equals": [
         {
@@ -187,16 +194,22 @@
                   }
                 },
                 {
-                  "Sid": "LambdaVpcNetworkInterfaceAccess",
-                  "Effect": "Allow",
-                  "Action": [
-                    "ec2:CreateNetworkInterface",
-                    "ec2:DescribeNetworkInterfaces",
-                    "ec2:DeleteNetworkInterface",
-                    "ec2:AssignPrivateIpAddresses",
-                    "ec2:UnassignPrivateIpAddresses"
-                  ],
-                  "Resource": "*"
+                  "Fn::If": [
+                    "UseVpc",
+                    {
+                      "Sid": "LambdaVpcNetworkInterfaceAccess",
+                      "Effect": "Allow",
+                      "Action": [
+                        "ec2:CreateNetworkInterface",
+                        "ec2:DescribeNetworkInterfaces",
+                        "ec2:DeleteNetworkInterface",
+                        "ec2:AssignPrivateIpAddresses",
+                        "ec2:UnassignPrivateIpAddresses"
+                      ],
+                      "Resource": "*"
+                    },
+                    { "Ref": "AWS::NoValue" }
+                  ]
                 },
                 {
                   "Sid": "CognitoUserManagement",
@@ -327,12 +340,14 @@
         "Timeout": 30,
         "MemorySize": 512,
         "VpcConfig": {
-          "SubnetIds": {
-            "Ref": "VpcSubnetIds"
-          },
-          "SecurityGroupIds": {
-            "Ref": "VpcSecurityGroupIds"
-          }
+          "Fn::If": [
+            "UseVpc",
+            {
+              "SubnetIds": { "Ref": "VpcSubnetIds" },
+              "SecurityGroupIds": { "Ref": "VpcSecurityGroupIds" }
+            },
+            { "Ref": "AWS::NoValue" }
+          ]
         },
         "Code": {
           "S3Bucket": {
@@ -382,6 +397,7 @@
               "Ref": "DatabaseName"
             },
             "DB_SSL": "true",
+            "DB_CONNECTION_LIMIT": "3",
             "PERF_TIMING_LOGS": {
               "Ref": "PerformanceTimingLogs"
             },

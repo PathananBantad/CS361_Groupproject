@@ -1,6 +1,6 @@
 
 # Deploy Link
-https://main.d2nnldbas98ya7.amplifyapp.com/
+https://main.d1frhdpuxkgici.amplifyapp.com/
 
 ## Mailbox & Document Flow System(G6)
 
@@ -123,7 +123,7 @@ V5 มุ่งเน้นการทำให้ Infrastructure และ Dep
 - จะจัดการ Resource ที่สร้างด้วยมือไว้แล้วอย่างไร?
 
 ## Deploy link
-(https://main.d29fui7wfvh5a0.amplifyapp.com/)
+(https://main.d1frhdpuxkgici.amplifyapp.com/)
 
 ## Architecture V5
 <img width="1755" height="896" alt="Architecture V5 " src="https://github.com/user-attachments/assets/290723a9-9ac3-4b68-b990-158593ee234f" />
@@ -148,7 +148,7 @@ The CloudFormation templates are in `infra/cloudformation/`:
 |---|---|
 | `artifact-bucket.json` | Creates the private, versioned deployment-artifact bucket in a separate CloudFormation stack. Public access is blocked and deletion/replacement retains the bucket. |
 | `docuflow.json` Lambda, execution role, log group, Function URL and invoke permissions | Managed by the application stack. Names, environment, origins, Cognito pool, and runtime configuration are parameters. The public Function URL is `NONE` auth so the browser can call it; application endpoints continue to enforce Cognito JWT and authorization middleware. |
-| Lambda VPC configuration | The application stack requires environment-specific `VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS`; there are no subnet or security-group defaults. The execution role receives the ENI permissions required by Lambda VPC networking. Lambda RDS connections enable verified TLS with the bundled RDS CA. |
+| Lambda VPC configuration | Optional. Leave `VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS` empty to run Lambda outside a VPC (no NAT Gateway); set both to attach it to a VPC. |
 | Document S3 bucket | `DOCUMENT_BUCKET_MODE=Existing` references the supplied bucket without importing, changing, or deleting it. `Create` provisions a new private/versioned bucket with `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain`. |
 | Existing Cognito User Pool and Amplify app | Remain externally managed. CloudFormation grants the configured pool permission to invoke Lambda but does not replace the pool's `LambdaConfig` or change the Amplify app. |
 | Amazon RDS for MySQL | Remains external; only connection settings are passed to Lambda. No RDS instance is provisioned and no database migration is run by this deployment. |
@@ -165,7 +165,7 @@ An AWS read-only inspection was attempted before designing this deployment, but 
 - AWS permissions for CloudFormation stack operations, Lambda, S3 artifact upload, IAM role creation, and `sts:GetCallerIdentity`. The Lambda execution role created by the template is scoped to the configured document bucket and Cognito pool.
 - An existing Cognito User Pool and App Client.
 - An existing Amazon RDS for MySQL database, reachable by the Lambda VPC configuration, and its connection settings (MySQL port `3306`). This deployment does not create the database.
-- Set `VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS` to IDs in the selected AWS environment; no account-specific network IDs are assumed.
+- `VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS` are optional, but must be set together; no account-specific network IDs are assumed.
 - An existing document bucket (recommended for the current deployment) or a globally unique name for a new bucket.
 - An Amplify frontend origin for CORS. For a new document bucket, direct browser uploads/downloads also use the S3 CORS rule in the template. Existing bucket CORS is not changed by this deployment and must be reviewed/configured separately if needed.
 
@@ -188,28 +188,37 @@ The deployment script accepts terminal environment variables and optionally read
 | `COGNITO_REGION` | No | Defaults to the region prefix of `COGNITO_USER_POOL_ID`. |
 | `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | Yes | Existing Cognito pool and client identifiers. These identifiers are not secrets. |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Yes | Existing Amazon RDS for MySQL connection; set `DB_PORT=3306`. `DB_USERNAME` and `DB_DATABASE` are accepted aliases. |
-| `VPC_SUBNET_IDS`, `VPC_SECURITY_GROUP_IDS` | Yes | Comma-separated subnet and security-group IDs for the target environment's Lambda VPC. |
+| `VPC_SUBNET_IDS`, `VPC_SECURITY_GROUP_IDS` | No | Set both to attach Lambda to a VPC; leave both empty to run outside a VPC. |
 | `SESSION_SECRET` | Yes | Session signing secret. |
 | `COGNITO_CLIENT_SECRET` | No | Only if the existing Cognito App Client has a client secret. |
 | `TU_API_URL` | No | Defaults to the existing TU API endpoint. |
 | `TU_API_KEY` (or `TU_APP_KEY`) | Depends | Needed for the existing TU authentication flow. |
 
-`DB_PASSWORD`, `SESSION_SECRET`, `TU_API_KEY`, and `COGNITO_CLIENT_SECRET` are CloudFormation `NoEcho` parameters, which masks their values in CloudFormation stack parameter displays. `NoEcho` is not Secrets Manager and does not prevent a secret from being exposed wherever the template passes it. In particular, `DB_PASSWORD` is passed to the Lambda function as an environment variable; principals authorized to inspect the Lambda configuration may be able to access it. This is a current security limitation that should be improved in a future change by retrieving the database credential from a managed secret store. The deployment script creates a short-lived parameter file outside the repository and removes it in a `finally` block. AWS Academy credentials must never be copied into application Lambda variables.
+`DB_PASSWORD`, `SESSION_SECRET`, `TU_API_KEY`, and `COGNITO_CLIENT_SECRET` are CloudFormation `NoEcho` parameters, which masks their values in CloudFormation stack parameter displays. `NoEcho` is not Secrets Manager and does not prevent a secret from being exposed wherever the template passes it. In particular, `DB_PASSWORD` is passed to the Lambda function as an environment variable; principals authorized to inspect the Lambda configuration may be able to access it. This is a current security limitation that should be improved in a future change by retrieving the database credential from a managed secret store. The deployment script creates a short-lived parameter file outside the repository and removes it in a `finally` block. AWS credentials must never be copied into application Lambda variables.
 
-### Preparing AWS Academy temporary credentials
+### AWS credentials for local deployment
 
-In the terminal used for local deployment, export the temporary key, secret, and session token supplied by AWS Academy (PowerShell example):
+Use a named AWS CLI profile and an explicit account guard (PowerShell):
 
 ```powershell
-$env:AWS_ACCESS_KEY_ID = "<temporary access key>"
-$env:AWS_SECRET_ACCESS_KEY = "<temporary secret key>"
-$env:AWS_SESSION_TOKEN = "<temporary session token>"
-$env:AWS_REGION = "us-east-1"
+$env:AWS_PROFILE = "docuflow-new"
+$env:AWS_REGION = "<region>"
 $env:AWS_EXPECTED_ACCOUNT_ID = "<12-digit expected AWS account ID>"
 aws sts get-caller-identity
 ```
 
-Temporary credentials expire; obtain a fresh set before deploying. Do not paste them into workflow YAML, source files, command history, or a committed file. The deployment script uses the AWS CLI credential provider chain and supports environment credentials, including `AWS_SESSION_TOKEN`, as well as an AWS CLI profile.
+Do not paste keys into workflow YAML, source files, or `backend/.env`.
+
+### Supporting stacks
+
+| Template | Creates |
+|---|---|
+| `infra/cloudformation/database.json` | RDS MySQL 8.4 (db.t4g.micro, Single-AZ, gp3 20 GiB, 1-day backups), TLS-only parameter group, security group |
+| `infra/cloudformation/identity.json` | Cognito User Pool, public app client, role groups, optional PostAuthentication trigger |
+| `infra/cloudformation/budget.json` | Monthly budget with alerts at 5 and 15 USD (before credits) |
+| `infra/cloudformation/github-oidc.json` | GitHub Actions OIDC provider and deploy role |
+
+RDS is publicly reachable because Lambda runs outside the VPC without NAT. The database rejects non-TLS connections; use a long random password and a least-privilege application user. Run schema migrations as the admin user.
 
 ### Create or update CloudFormation and deploy Lambda
 
@@ -229,8 +238,6 @@ $env:DB_PORT = "3306"
 $env:DB_USER = "<rds-mysql-user>"
 $env:DB_PASSWORD = "<rds-mysql-password>"
 $env:DB_NAME = "<rds-mysql-database>"
-$env:VPC_SUBNET_IDS = "<private-subnet-id-1>,<private-subnet-id-2>"
-$env:VPC_SECURITY_GROUP_IDS = "<lambda-security-group-id>"
 $env:SESSION_SECRET = "<session-secret>"
 node scripts\deploy-aws.js
 ```
@@ -239,15 +246,15 @@ The deployment script validates configuration before making AWS calls, verifies 
 
 After deployment, manually review the existing Cognito User Pool's trigger configuration and set its PostAuthentication trigger to the stack output only if that does not overwrite another trigger. For existing document buckets, review their public-access block, encryption, and CORS without changing document data. In particular, do not enable public S3 access.
 
-The frontend's primary endpoint is configured as `AWS_LAMBDA_FUNCTION_URL` in `frontend/js/cognito-config.js`; its current value is a Lambda Function URL, not an API Gateway URL. The deployment script intentionally does not rewrite frontend source configuration. For a different environment, update the frontend's public Cognito identifiers and Function URL through the frontend's reviewed environment-specific configuration/build process, then verify the Amplify origin is included in `FRONTEND_ALLOWED_ORIGINS`.
+The frontend reads its public Cognito identifiers and Function URL from `frontend/js/env.js`. Generate it with `node scripts/generate-frontend-env.js` (`COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `DOCUFLOW_API_URL`), or set the same variables in Amplify so `amplify.yml` generates it. Include the Amplify origin in `FRONTEND_ALLOWED_ORIGINS`.
 
 ### CI and GitHub Actions
 
 `.github/workflows/ci.yml` runs on pushes, pull requests, or manual dispatch. It installs backend dependencies with `npm ci`, checks JavaScript syntax, and runs all backend tests. `.github/workflows/deploy.yml` is manual (`workflow_dispatch`) with `dev`, `staging`, and `production` choices. It installs dependencies, runs tests and deployment-configuration validation, blocks production deployments from branches other than `main`, configures AWS credentials, verifies the caller identity, and invokes `node scripts/deploy-aws.js`. Configure required reviewers on the GitHub `production` Environment.
 
-Create GitHub Environments named `dev`, `staging`, and/or `production`. Configure these environment variables as appropriate: `AWS_REGION`, `AWS_S3_REGION`, `AWS_EXPECTED_ACCOUNT_ID`, `CLOUDFORMATION_STACK_NAME`, `LAMBDA_FUNCTION_NAME`, `ARTIFACT_BUCKET_NAME`, `DOCUMENT_BUCKET_NAME`, `DOCUMENT_BUCKET_MODE`, `FRONTEND_ALLOWED_ORIGINS`, `VPC_SUBNET_IDS`, `VPC_SECURITY_GROUP_IDS`, `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `DB_PORT`, `DB_NAME`, and `TU_API_URL`.
+Create GitHub Environments named `dev`, `staging`, and/or `production`. Configure these environment variables as appropriate: `AWS_REGION`, `AWS_S3_REGION`, `AWS_EXPECTED_ACCOUNT_ID`, `CLOUDFORMATION_STACK_NAME`, `LAMBDA_FUNCTION_NAME`, `ARTIFACT_BUCKET_NAME`, `DOCUMENT_BUCKET_NAME`, `DOCUMENT_BUCKET_MODE`, `FRONTEND_ALLOWED_ORIGINS`, `AWS_DEPLOY_ROLE_ARN`, `VPC_SUBNET_IDS`, `VPC_SECURITY_GROUP_IDS` (optional pair), `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `DB_PORT`, `DB_NAME`, and `TU_API_URL`.
 
-Configure these environment secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `SESSION_SECRET`, `COGNITO_CLIENT_SECRET` (if applicable), and `TU_API_KEY` (if TU login is enabled). AWS Academy environments commonly issue temporary credentials and may not permit configuring an OIDC provider/role. This workflow therefore uses GitHub Environment secrets for the temporary three-part credentials; refresh them after expiry. OIDC is not assumed to be available. If the AWS account later supports OIDC, prefer a narrowly scoped role and GitHub repository/branch trust over long-lived credentials.
+Configure these environment secrets: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `SESSION_SECRET`, `COGNITO_CLIENT_SECRET` (if applicable), and `TU_API_KEY` (if TU login is enabled). No AWS keys are stored in GitHub: the workflow assumes `AWS_DEPLOY_ROLE_ARN` through OIDC, and the role trusts only this repository and GitHub Environment. The role cannot change IAM or create stacks, so run the first deployment (and any change to template IAM/bucket/URL resources beyond its permissions) locally.
 
 ### Tests and deployment verification
 
@@ -258,7 +265,7 @@ npm --prefix backend ci
 npm --prefix backend test
 ```
 
-The deployment tests cover environment validation, AWS Academy session-token propagation, caller identity validation, CloudFormation parameter mapping and resource safeguards, template security/outputs, and health-check failure handling. They do not contact AWS.
+The deployment tests cover environment validation, session-token propagation, caller identity validation, CloudFormation parameter mapping and resource safeguards, template security/outputs, and health-check failure handling. They do not contact AWS.
 
 The deployment script's health check requires both HTTP success and `{ "ok": true, "database": "connected" }`. After a successful deploy, verify the CloudFormation outputs (`LambdaArn`, `FunctionUrl`, and `DocumentBucketName`), test the health URL, then run authenticated smoke tests for login, document listing/authorization, upload/download, assignments, status changes, and audit history. Protected APIs should reject requests without a valid Cognito access token.
 

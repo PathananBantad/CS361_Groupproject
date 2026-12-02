@@ -17,7 +17,7 @@ const poolConfig = {
     charset: "utf8mb4",
 
     waitForConnections: true,
-    connectionLimit: 5,
+    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT) || 5,
     queueLimit: 0,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000
