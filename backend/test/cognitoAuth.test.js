@@ -256,10 +256,36 @@ test("Cognito verifier errors fail closed and never populate req.auth", async ()
             throw new Error("Cognito verification unavailable");
         }
     }));
-    const { req, res, nextCalls } = await invokeMiddleware(middleware, "unverified-token");
+    const { req, res, nextCalls } = await withCognitoEnvironment({
+        COGNITO_USER_POOL_ID: TEST_USER_POOL_ID,
+        COGNITO_APP_CLIENT_ID: TEST_APP_CLIENT_ID
+    }, () => invokeMiddleware(middleware, "unverified-token"));
 
     assert.equal(res.statusCode, 401);
     assert.equal(nextCalls, 0);
     assert.equal(req.auth, undefined);
     assert.equal(verifyCalls, 1);
+});
+
+test("only explicitly configured User Pools and App Clients are trusted", () => {
+    const { getPublicCognitoConfig } = require("../config");
+    const extraNames = ["COGNITO_ALLOWED_USER_POOL_IDS", "COGNITO_ALLOWED_CLIENT_IDS"];
+    const previous = extraNames.map(name => process.env[name]);
+    extraNames.forEach(name => delete process.env[name]);
+    try {
+        withCognitoEnvironment({
+            COGNITO_USER_POOL_ID: TEST_USER_POOL_ID,
+            COGNITO_APP_CLIENT_ID: TEST_APP_CLIENT_ID
+        }, () => {
+            const config = getPublicCognitoConfig();
+            assert.deepEqual(config.allowedUserPoolIds, [TEST_USER_POOL_ID]);
+            assert.deepEqual(config.allowedClientIds, [TEST_APP_CLIENT_ID]);
+            assert.deepEqual(config.allowedIssuers, [TEST_ISSUER]);
+        });
+        withCognitoEnvironment({}, () => {
+            assert.deepEqual(getPublicCognitoConfig().allowedUserPoolIds, []);
+        });
+    } finally {
+        extraNames.forEach((name, i) => { if (previous[i] !== undefined) process.env[name] = previous[i]; });
+    }
 });

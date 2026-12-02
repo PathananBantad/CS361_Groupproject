@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   deploy:
@@ -48,13 +49,6 @@ jobs:
       TU_API_KEY: ${{ secrets.TU_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - name: Require Lambda execution role
-        shell: bash
-        run: |
-          if [[ -z "${LAMBDA_ROLE_ARN:-}" ]]; then
-            echo "::error::LAMBDA_ROLE_ARN must be configured as a GitHub Environment variable for the selected environment."
-            exit 1
-          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -75,12 +69,11 @@ jobs:
             echo "Production deployments must be dispatched from main."
             exit 1
           fi
-      - name: Configure AWS Academy temporary credentials
+      - name: Assume AWS deploy role via GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          allowed-account-ids: ${{ vars.AWS_EXPECTED_ACCOUNT_ID }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Verify AWS caller identity
         run: aws sts get-caller-identity --output json

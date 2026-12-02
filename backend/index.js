@@ -1,7 +1,10 @@
 const serverless = require("serverless-http");
 const app = require("./server");
 
-const serverlessHandler = serverless(app);
+// ไฟล์เอกสารต้องส่งเป็น base64 มิฉะนั้น Lambda จะแปลงเป็น UTF-8 แล้วไฟล์เสีย
+const serverlessHandler = serverless(app, {
+    binary: ["application/pdf", "image/*", "application/msword", "application/vnd.*", "application/octet-stream"]
+});
 
 // รองรับ Cognito PostAuthentication Trigger ภายในฟังก์ชัน cs361-v2-documentflow-api ตัวเดิม
 async function handleCognitoPostAuth(event) {

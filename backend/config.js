@@ -2,7 +2,7 @@
 //
 // แบ่งเป็น 2 กลุ่มชัดเจน:
 //   1) PUBLIC  — ค่าระบุตัวตนสาธารณะ (Cognito User Pool ID, App Client ID, Origin ของเว็บ)
-//                ไม่ใช่ความลับ (ฝั่ง Browser ก็เห็นค่าเหล่านี้) จึงมีค่าเริ่มต้นได้เพื่อไม่ให้ Login เดิมพัง
+//                ไม่ใช่ความลับ (ฝั่ง Browser ก็เห็นค่าเหล่านี้) ตั้งผ่าน Environment ของแต่ละบัญชี
 //   2) SECRET  — SESSION_SECRET, AUTH_JWT_SECRET, TU_API_KEY, COGNITO_CLIENT_SECRET, DB/AWS credentials
 //                ต้องมาจาก Environment เท่านั้น ห้ามมีค่า fallback ในซอร์สโค้ด
 
@@ -21,20 +21,11 @@ function readEnv(name) {
 const isProduction = () => readEnv("NODE_ENV").toLowerCase() === "production";
 
 // ---------- PUBLIC identifiers ----------
-const DEFAULT_COGNITO_REGION = "us-east-1";
-const DEFAULT_COGNITO_USER_POOL_ID = "us-east-1_dHT9ev4VO";
-const DEFAULT_COGNITO_APP_CLIENT_ID = "6i1ddhs8627lfk09l5akuvmjqk";
-// User Pool / App Client ที่ระบบยอมรับ token อยู่เดิม (ตรงกับ Embedded JWKS ใน cognito-auth.js)
-const DEFAULT_ALLOWED_USER_POOL_IDS = ["us-east-1_dHT9ev4VO", "us-east-1_ySsGHRKUQ", "us-east-1_1duzJEFfU"];
-const DEFAULT_ALLOWED_CLIENT_IDS = [
-    "6i1ddhs8627lfk09l5akuvmjqk",
-    "7onljgop56a811chbidtuppffq",
-    "454o0719rb9d6lkspv4m8tmb6i",
-    "7k0t8e6499bro55f8faso44m2c"
-];
-// Origin ของ Frontend ที่ deploy จริง + Local dev
+// ไม่มีค่าเริ่มต้นของ User Pool / App Client / Origin ที่ deploy จริง: ต้องมาจาก Environment ของแต่ละบัญชี
+// (กันไม่ให้ระบบยอมรับ token จาก User Pool ของบัญชีเก่าโดยไม่ตั้งใจ)
+const DEFAULT_REGION = "us-east-1";
+// ค่าเริ่มต้นสำหรับ Local dev เท่านั้น — Origin จริงตั้งผ่าน CORS_ALLOWED_ORIGINS
 const DEFAULT_CORS_ALLOWED_ORIGINS = [
-    "https://main.d1lgsgtezmr2a0.amplifyapp.com",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "http://localhost:5500",
@@ -42,14 +33,15 @@ const DEFAULT_CORS_ALLOWED_ORIGINS = [
 ];
 
 function getPublicCognitoConfig() {
-    const region = readEnv("COGNITO_REGION") || DEFAULT_COGNITO_REGION;
-    const userPoolId = readEnv("COGNITO_USER_POOL_ID") || DEFAULT_COGNITO_USER_POOL_ID;
-    const appClientId = readEnv("COGNITO_APP_CLIENT_ID") || DEFAULT_COGNITO_APP_CLIENT_ID;
-    const extraPools = readList(process.env.COGNITO_ALLOWED_USER_POOL_IDS);
-    const extraClients = readList(process.env.COGNITO_ALLOWED_CLIENT_IDS);
+    const userPoolId = readEnv("COGNITO_USER_POOL_ID");
+    const appClientId = readEnv("COGNITO_APP_CLIENT_ID");
+    const region = readEnv("COGNITO_REGION") ||
+        (userPoolId.includes("_") ? userPoolId.split("_")[0] : "") ||
+        readEnv("AWS_REGION") ||
+        DEFAULT_REGION;
 
-    const allowedUserPoolIds = [...new Set([userPoolId, ...(extraPools.length ? extraPools : DEFAULT_ALLOWED_USER_POOL_IDS)])];
-    const allowedClientIds = [...new Set([appClientId, ...(extraClients.length ? extraClients : DEFAULT_ALLOWED_CLIENT_IDS)])];
+    const allowedUserPoolIds = [...new Set([userPoolId, ...readList(process.env.COGNITO_ALLOWED_USER_POOL_IDS)])].filter(Boolean);
+    const allowedClientIds = [...new Set([appClientId, ...readList(process.env.COGNITO_ALLOWED_CLIENT_IDS)])].filter(Boolean);
 
     return {
         region,
