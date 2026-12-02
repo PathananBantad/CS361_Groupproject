@@ -1,0 +1,187 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "GitHub Actions role limited to start/stop/status of the DocuFlow RDS instance, plus an optional stop timer.",
+  "Parameters": {
+    "GitHubRepository": {
+      "Type": "String",
+      "AllowedPattern": "^[\\w.-]+/[\\w.-]+$"
+    },
+    "GitHubImmutableRepository": {
+      "Type": "String",
+      "Description": "owner@ownerId/repo@repoId form used by immutable OIDC subjects.",
+      "AllowedPattern": "^[\\w.-]+@\\d+/[\\w.-]+@\\d+$"
+    },
+    "InstanceIdentifier": {
+      "Type": "String",
+      "Default": "docuflow-dev-db"
+    }
+  },
+  "Resources": {
+    "TimerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "states.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Stop",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "rds:StopDBInstance",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:${InstanceIdentifier}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Timer": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "Properties": {
+        "StateMachineName": "docuflow-rds-stop-timer",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "TimerRole",
+            "Arn"
+          ]
+        },
+        "DefinitionSubstitutions": {
+          "Db": {
+            "Ref": "InstanceIdentifier"
+          }
+        },
+        "Definition": {
+          "StartAt": "Wait",
+          "States": {
+            "Wait": {
+              "Type": "Wait",
+              "SecondsPath": "$.seconds",
+              "Next": "Stop"
+            },
+            "Stop": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::aws-sdk:rds:stopDBInstance",
+              "Parameters": {
+                "DbInstanceIdentifier": "${Db}"
+              },
+              "ResultPath": "$.stop",
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed"
+                  ],
+                  "IntervalSeconds": 120,
+                  "BackoffRate": 1,
+                  "MaxAttempts": 5
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      }
+    },
+    "PowerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "github-docuflow-rds-power",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": [
+                    {
+                      "Fn::Sub": "repo:${GitHubRepository}:environment:rds-power"
+                    },
+                    {
+                      "Fn::Sub": "repo:${GitHubImmutableRepository}:environment:rds-power"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "RdsPower",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "rds:StartDBInstance",
+                    "rds:StopDBInstance",
+                    "rds:DescribeDBInstances"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:${InstanceIdentifier}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "states:StartExecution",
+                    "states:ListExecutions"
+                  ],
+                  "Resource": {
+                    "Ref": "Timer"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "states:StopExecution",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${Timer.Name}:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "RoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "PowerRole",
+          "Arn"
+        ]
+      }
+    },
+    "TimerArn": {
+      "Value": {
+        "Ref": "Timer"
+      }
+    }
+  }
+}

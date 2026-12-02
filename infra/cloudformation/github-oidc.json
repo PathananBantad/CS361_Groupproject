@@ -1,10 +1,9 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "GitHub Actions OIDC deploy role. It can update DocuFlow stacks but cannot create or change IAM roles; run the first deploy locally.",
+  "Description": "GitHub Actions deploy role (requires github-oidc-provider). It can update DocuFlow stacks but cannot create or change IAM roles; run the first deploy locally.",
   "Parameters": {
     "GitHubRepository": {
       "Type": "String",
-      "Description": "owner/repo",
       "AllowedPattern": "^[\\w.-]+/[\\w.-]+$"
     },
     "EnvironmentName": {
@@ -24,18 +23,14 @@
     "DocumentBucketName": {
       "Type": "String",
       "Description": "Document bucket"
+    },
+    "GitHubImmutableRepository": {
+      "Type": "String",
+      "Description": "owner@ownerId/repo@repoId form used by immutable OIDC subjects.",
+      "AllowedPattern": "^[\\w.-]+@\\d+/[\\w.-]+@\\d+$"
     }
   },
   "Resources": {
-    "Provider": {
-      "Type": "AWS::IAM::OIDCProvider",
-      "Properties": {
-        "Url": "https://token.actions.githubusercontent.com",
-        "ClientIdList": [
-          "sts.amazonaws.com"
-        ]
-      }
-    },
     "DeployRole": {
       "Type": "AWS::IAM::Role",
       "Properties": {
@@ -49,16 +44,21 @@
               "Effect": "Allow",
               "Principal": {
                 "Federated": {
-                  "Ref": "Provider"
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
                 }
               },
               "Action": "sts:AssumeRoleWithWebIdentity",
               "Condition": {
                 "StringEquals": {
                   "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-                  "token.actions.githubusercontent.com:sub": {
-                    "Fn::Sub": "repo:${GitHubRepository}:environment:${EnvironmentName}"
-                  }
+                  "token.actions.githubusercontent.com:sub": [
+                    {
+                      "Fn::Sub": "repo:${GitHubRepository}:environment:${EnvironmentName}"
+                    },
+                    {
+                      "Fn::Sub": "repo:${GitHubImmutableRepository}:environment:${EnvironmentName}"
+                    }
+                  ]
                 }
               }
             }
