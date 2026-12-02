@@ -1,0 +1,172 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Stops the DocuFlow RDS instance again when AWS restarts it after the 7-day stop limit (RDS-EVENT-0154). Manual starts are not affected.",
+  "Parameters": {
+    "InstanceIdentifier": {
+      "Type": "String",
+      "Default": "docuflow-dev-db"
+    }
+  },
+  "Resources": {
+    "StopRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "states.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "StopDatabase",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "rds:StopDBInstance",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:${InstanceIdentifier}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "StopMachine": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "Properties": {
+        "StateMachineName": "docuflow-rds-autostop",
+        "StateMachineType": "STANDARD",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "StopRole",
+            "Arn"
+          ]
+        },
+        "DefinitionSubstitutions": {
+          "Db": {
+            "Ref": "InstanceIdentifier"
+          }
+        },
+        "Definition": {
+          "StartAt": "WaitForStartup",
+          "States": {
+            "WaitForStartup": {
+              "Type": "Wait",
+              "Seconds": 300,
+              "Next": "Stop"
+            },
+            "Stop": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::aws-sdk:rds:stopDBInstance",
+              "Parameters": {
+                "DbInstanceIdentifier": "${Db}"
+              },
+              "ResultPath": "$.stop",
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed"
+                  ],
+                  "IntervalSeconds": 120,
+                  "BackoffRate": 1,
+                  "MaxAttempts": 30
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      }
+    },
+    "EventRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "StartMachine",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "states:StartExecution",
+                  "Resource": {
+                    "Ref": "StopMachine"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Rule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "RDS restarted after 7-day stop limit",
+        "EventPattern": {
+          "source": [
+            "aws.rds"
+          ],
+          "detail-type": [
+            "RDS DB Instance Event"
+          ],
+          "detail": {
+            "EventID": [
+              "RDS-EVENT-0154"
+            ],
+            "SourceIdentifier": [
+              {
+                "Ref": "InstanceIdentifier"
+              }
+            ]
+          }
+        },
+        "Targets": [
+          {
+            "Id": "stop",
+            "Arn": {
+              "Ref": "StopMachine"
+            },
+            "RoleArn": {
+              "Fn::GetAtt": [
+                "EventRole",
+                "Arn"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "StateMachineArn": {
+      "Value": {
+        "Ref": "StopMachine"
+      }
+    }
+  }
+}

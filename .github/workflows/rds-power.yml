@@ -1,0 +1,72 @@
+name: RDS Power
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Start, stop, or show the database status
+        required: true
+        type: choice
+        options: [status, start, stop]
+      auto_stop_hours:
+        description: After start, stop automatically after this many hours (0 = never)
+        type: choice
+        default: "0"
+        options: ["0", "2", "4", "8", "12"]
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: rds-power
+  cancel-in-progress: false
+
+jobs:
+  power:
+    runs-on: ubuntu-latest
+    environment: rds-power
+    timeout-minutes: 30
+    env:
+      ACTION: ${{ inputs.action }}
+      AUTO_STOP_HOURS: ${{ inputs.auto_stop_hours }}
+      DB: docuflow-dev-db
+      TIMER_ARN: arn:aws:states:ap-southeast-2:735188459911:stateMachine:docuflow-rds-stop-timer
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::735188459911:role/github-docuflow-rds-power
+          aws-region: ap-southeast-2
+      - name: Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          status() { aws rds describe-db-instances --db-instance-identifier "$DB" --query 'DBInstances[0].DBInstanceStatus' --output text; }
+          clear_timers() {
+            for arn in $(aws stepfunctions list-executions --state-machine-arn "$TIMER_ARN" --status-filter RUNNING --query 'executions[].executionArn' --output text); do
+              [ "$arn" = "None" ] || aws stepfunctions stop-execution --execution-arn "$arn" > /dev/null
+            done
+          }
+          current=$(status)
+          case "$ACTION" in
+            start)
+              clear_timers
+              case "$current" in
+                available|starting) echo "Already $current" ;;
+                *) aws rds start-db-instance --db-instance-identifier "$DB" > /dev/null ;;
+              esac
+              aws rds wait db-instance-available --db-instance-identifier "$DB"
+              if [ "$AUTO_STOP_HOURS" != "0" ]; then
+                aws stepfunctions start-execution --state-machine-arn "$TIMER_ARN" --input "{\"seconds\": $((AUTO_STOP_HOURS * 3600))}" > /dev/null
+              fi
+              ;;
+            stop)
+              if [ "$current" = "available" ]; then
+                aws rds stop-db-instance --db-instance-identifier "$DB" > /dev/null
+              elif [ "$current" != "stopped" ] && [ "$current" != "stopping" ]; then
+                echo "::error::Cannot stop while status is $current; try again shortly."
+                exit 1
+              fi
+              clear_timers
+              ;;
+          esac
+          echo "Database: $(status)" | tee -a "$GITHUB_STEP_SUMMARY"
