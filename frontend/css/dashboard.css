@@ -728,8 +728,8 @@
     outline-offset: 2px;
 }
 
-.deadline-label { display: block; margin-top: 6px; color: #8f1833; font-weight: 400; }
-.deadline-overdue { color: #7f1026; font-weight: 400; }
+.deadline-label { display: block; margin-top: 6px; color: #81172f; font-weight: 500; }
+.deadline-overdue { color: #741326; font-weight: 500; }
 
 .inbox-new-badge:not([hidden]) {
     display: inline-block;
@@ -802,8 +802,8 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: #b85c78;
-    font-weight: 400;
+    color: #a45466;
+    font-weight: 500;
 }
 
 .review-detail {

@@ -142,7 +142,7 @@ function updateRoleUI() {
 /* =====================================================
    FETCH DOCUMENTS
 ===================================================== */
-async function fetchDocuments() {
+async function loadDocuments() {
     const params = new URLSearchParams();
     if (["faculty_staff", "responsible_person"].includes(currentRole)) params.set("sort", "priority");
     if (inboxGroupFilter === "action" || inboxGroupFilter === "info") params.set("group", inboxGroupFilter);
@@ -338,7 +338,7 @@ function deadlineLabel(doc, today) {
     if (!doc.deadlineDate) return "";
     const days = inbox.deadlineDays(doc, today);
     const label = days !== null && days <= 3 ? inbox.deadlineText(days) : `ครบกำหนด: ${doc.deadline}`;
-    return `<small class="deadline-label ${days !== null && days < 0 ? "deadline-overdue" : ""}">* ${escapeHtml(label)}</small>`;
+    return `<small class="deadline-label ${days !== null && days < 0 ? "deadline-overdue" : ""}">${escapeHtml(label)} *</small>`;
 }
 
 function inboxLabels(doc) {
@@ -365,7 +365,7 @@ function reviewLabel(doc) {
     } else if (doc.reviewState === "RETURNED" && review?.reason) {
         detail = `เหตุผล: ${review.reason}`;
     }
-    const label = doc.reviewState === "DONE" ? `* ${badge.text}` : badge.text;
+    const label = doc.reviewState === "DONE" ? `(${badge.text})` : badge.text;
     return `<span class="review-badge ${badge.cls}">${escapeHtml(label)}</span>` +
         (detail ? `<small class="review-detail">${escapeHtml(detail)}</small>` : "");
 }
@@ -419,12 +419,13 @@ function mountInboxGroupFilters() {
     const filters = document.querySelector(".registry-filters");
     if (!filters || document.getElementById("inboxGroupFilters")) return;
 
+    const hasInboxGroupFilters = ["faculty_staff", "responsible_person"].includes(currentRole);
     const group = document.createElement("div");
     group.id = "inboxGroupFilters";
     group.className = "status-filters inbox-group-filters";
     group.setAttribute("role", "tablist");
     group.setAttribute("aria-label", "กรองกองเอกสารสำคัญ");
-    group.hidden = !["faculty_staff", "responsible_person"].includes(currentRole);
+    group.hidden = !hasInboxGroupFilters;
     group.innerHTML = [
         ["all", "ทั้งหมด"], ["action", "ต้องดำเนินการ"], ["info", "เพื่อทราบ"], ["pinned", "ปักดาว"]
     ].map(([value, label]) => `<button type="button" class="status-filter${value === inboxGroupFilter ? " active" : ""}" data-inbox-view="${value}" role="tab" aria-selected="${value === inboxGroupFilter}">${label}</button>`).join("");
@@ -439,8 +440,25 @@ function mountInboxGroupFilters() {
             item.classList.toggle("active", active);
             item.setAttribute("aria-selected", String(active));
         });
-        fetchDocuments();
+        loadDocuments();
     });
+
+    if (!hasInboxGroupFilters) {
+        const urgencyFilters = document.getElementById("filterUrgency");
+        const pinnedFilter = document.createElement("button");
+        pinnedFilter.type = "button";
+        pinnedFilter.className = "urgency-filter";
+        pinnedFilter.dataset.inboxView = "pinned";
+        pinnedFilter.setAttribute("aria-pressed", String(inboxGroupFilter === "pinned"));
+        pinnedFilter.textContent = "ปักดาว";
+        urgencyFilters.appendChild(pinnedFilter);
+        pinnedFilter.addEventListener("click", () => {
+            inboxGroupFilter = inboxGroupFilter === "pinned" ? "all" : "pinned";
+            localStorage.setItem(`docuflow_inbox_group:${currentRole}:${(currentUsername || "").trim().toLowerCase()}`, inboxGroupFilter);
+            pinnedFilter.setAttribute("aria-pressed", String(inboxGroupFilter === "pinned"));
+            loadDocuments();
+        });
+    }
 }
 
 function render() {
@@ -634,7 +652,7 @@ function renderTable(list, today) {
                 const res = await response.json().catch(() => ({}));
                 if (response.ok && res.ok) {
                     alert(res.message || "ลบเอกสารสำเร็จ");
-                    fetchDocuments();
+                    loadDocuments();
                 } else {
                     alert(res.error || res.message || `เกิดข้อผิดพลาดในการลบ (HTTP ${response.status})`);
                 }
@@ -740,7 +758,7 @@ function renderMobile(list, today) {
                 const res = await response.json().catch(() => ({}));
                 if (response.ok && res.ok) {
                     alert(res.message || "ลบเอกสารสำเร็จ");
-                    fetchDocuments();
+                    loadDocuments();
                 } else {
                     alert(res.error || res.message || `เกิดข้อผิดพลาดในการลบ (HTTP ${response.status})`);
                 }
@@ -936,7 +954,7 @@ function initializeDashboard() {
     mountInboxGroupFilters();
     syncFilterButtons();
     setupSorting();
-    fetchDocuments();
+    loadDocuments();
 }
 
 initializeDashboard();
@@ -944,10 +962,10 @@ initializeDashboard();
 // Expose fetchDocuments for external trigger and listen to status change events
 window.fetchDocuments = () => {
     if (["branch_head", "responsible_person", "admin"].includes(currentRole)) void loadHeadPendingCount();
-    return fetchDocuments();
+    return loadDocuments();
 };
 window.addEventListener("docuflow:statusChanged", () => {
-    fetchDocuments();
+    loadDocuments();
 });
 
 // A denied or failed document request never emits this event.
