@@ -7,7 +7,8 @@ const role = __ENV.PERF_ROLE || "";
 const environment = __ENV.PERF_ENVIRONMENT || "";
 const baseUrl = (__ENV.BASE_URL || "").replace(/\/+$/, "");
 const fileSize = (__ENV.PERF_FILE_SIZE || "").toLowerCase();
-const fileSizes = { "100kb": 100 * 1024, "1mb": 1024 * 1024, "5mb": 5 * 1024 * 1024 };
+const deliveryMode = (__ENV.PERF_DELIVERY || "streaming").toLowerCase();
+const fileSizes = { "100kb": 100 * 1024, "1mb": 1024 * 1024, "5mb": 5 * 1024 * 1024, "7mb": 7 * 1024 * 1024 };
 const inboxDocuments = __ENV.PERF_DOCUMENTS || "";
 const vus = Number(__ENV.PERF_VUS || 0);
 const duration = __ENV.PERF_DURATION || "";
@@ -19,6 +20,10 @@ const accessToken = role === "document_officer"
     : "";
 
 const requestLatency = new Trend("docuflow_request_latency", true);
+const fileOpenLatency = new Trend("docuflow_file_open_latency", true);
+const urlApiLatency = new Trend("docuflow_url_api_latency", true);
+const directS3Latency = new Trend("docuflow_direct_s3_download_latency", true);
+const streamingLatency = new Trend("docuflow_authenticated_stream_latency", true);
 const responseBytes = new Trend("docuflow_response_bytes", true);
 const requestErrors = new Counter("docuflow_request_errors");
 
@@ -28,6 +33,9 @@ if (!new Set(["dev", "staging"]).has(environment)) {
 }
 if (!allowedScenarios.has(scenario)) {
   throw new Error("PERF_SCENARIO must be inbox, preview-file, or download-file.");
+}
+if (scenario !== "inbox" && !new Set(["streaming", "presigned"]).has(deliveryMode)) {
+  throw new Error("PERF_DELIVERY must be streaming or presigned for file runs.");
 }
 if (!new Set(["document_officer", "faculty_staff"]).has(role)) {
   throw new Error("PERF_ROLE must be document_officer or faculty_staff.");
@@ -46,6 +54,7 @@ if (!duration || !Number.isFinite(thinkTimeSeconds) || thinkTimeSeconds < 0) {
 }
 
 let targetUrl;
+let urlApiEndpoint = "";
 if (scenario === "inbox") {
   if (!["1000", "5000"].includes(inboxDocuments)) {
     throw new Error("PERF_DOCUMENTS must be 1000 or 5000 for inbox runs.");
@@ -53,13 +62,15 @@ if (scenario === "inbox") {
   targetUrl = `${baseUrl}/documents`;
 } else {
   if (!fileSizes[fileSize]) {
-    throw new Error("PERF_FILE_SIZE must be 100kb, 1mb, or 5mb for file runs.");
+    throw new Error("PERF_FILE_SIZE must be 100kb, 1mb, 5mb, or 7mb for file runs.");
   }
   const docId = __ENV[`PERF_DOC_ID_${fileSize.toUpperCase()}`];
   if (!docId || !/^\d+$/.test(docId)) {
     throw new Error(`Set a synthetic numeric PERF_DOC_ID for ${fileSize}.`);
   }
   targetUrl = `${baseUrl}/documents/${docId}/${scenario}`;
+  const urlEndpoint = scenario === "preview-file" ? "preview-url" : "download-url";
+  urlApiEndpoint = `${baseUrl}/documents/${docId}/${urlEndpoint}`;
 }
 
 export const options = {
@@ -78,16 +89,73 @@ export const options = {
     environment,
     scenario,
     role,
-    ...(scenario === "inbox" ? { documents: inboxDocuments } : { file_size: fileSize })
+    ...(scenario === "inbox" ? { documents: inboxDocuments } : { file_size: fileSize, delivery: deliveryMode })
   }
 };
 
 export default function () {
-  const response = http.get(targetUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    tags: { name: scenario === "inbox" ? "GET /api/documents" : `GET /api/documents/:id/${scenario}` },
-    timeout: "60s"
-  });
+  const authHeaders = { Authorization: `Bearer ${accessToken}` };
+  const metricTags = { scenario, role, file_size: fileSize || "na", delivery: deliveryMode };
+  let response;
+  let totalOpenMs = 0;
+
+  if (scenario !== "inbox" && deliveryMode === "presigned") {
+    const urlApiResponse = http.get(urlApiEndpoint, {
+      headers: authHeaders,
+      tags: { name: `GET /api/documents/:id/${scenario === "preview-file" ? "preview-url" : "download-url"}`, phase: "url-api", delivery: "presigned" },
+      timeout: "60s"
+    });
+    urlApiLatency.add(urlApiResponse.timings.duration, metricTags);
+
+    const urlIssued = check(urlApiResponse, {
+      "URL API returns 200": res => res.status === 200,
+      "URL API returns a file URL": res => {
+        if (res.status !== 200) return false;
+        try {
+          const data = res.json();
+          return Boolean(scenario === "preview-file" ? data.preview_url : data.download_url);
+        } catch (_) {
+          return false;
+        }
+      }
+    });
+
+    if (!urlIssued) {
+      requestErrors.add(1, metricTags);
+      sleep(thinkTimeSeconds);
+      return;
+    }
+
+    const urlData = urlApiResponse.json();
+    const fileUrl = scenario === "preview-file" ? urlData.preview_url : urlData.download_url;
+    const isAuthenticatedFallback = fileUrl.startsWith("/");
+    const resolvedFileUrl = isAuthenticatedFallback
+      ? `${baseUrl.replace(/\/api$/, "")}${fileUrl}`
+      : fileUrl;
+    response = http.get(resolvedFileUrl, {
+      headers: isAuthenticatedFallback ? authHeaders : {},
+      tags: {
+        name: isAuthenticatedFallback
+          ? `GET /api/documents/:id/${scenario === "preview-file" ? "preview-file" : "download-file"}`
+          : "GET S3 object using pre-signed URL",
+        phase: isAuthenticatedFallback ? "authenticated-fallback" : "s3-download",
+        delivery: isAuthenticatedFallback ? "authenticated-fallback" : "presigned"
+      },
+      timeout: "60s"
+    });
+    const transferMs = response.timings.duration;
+    totalOpenMs = urlApiResponse.timings.duration + transferMs;
+    if (isAuthenticatedFallback) streamingLatency.add(transferMs, { ...metricTags, delivery: "authenticated-fallback" });
+    else directS3Latency.add(transferMs, metricTags);
+  } else {
+    response = http.get(targetUrl, {
+      headers: authHeaders,
+      tags: { name: scenario === "inbox" ? "GET /api/documents" : `GET /api/documents/:id/${scenario}`, phase: scenario === "inbox" ? "api" : "authenticated-stream", delivery: scenario === "inbox" ? "na" : "streaming" },
+      timeout: "60s"
+    });
+    totalOpenMs = response.timings.duration;
+    if (scenario !== "inbox") streamingLatency.add(response.timings.duration, metricTags);
+  }
 
   const successful = check(response, {
     "status is 200": res => res.status === 200,
@@ -99,14 +167,11 @@ export default function () {
       return actualBytes === fileSizes[fileSize];
     }
   });
-  if (!successful) requestErrors.add(1, { scenario, role });
+  if (!successful) requestErrors.add(1, metricTags);
 
-  requestLatency.add(response.timings.duration, { scenario, role, file_size: fileSize || "na" });
-  responseBytes.add(Number(response.headers["Content-Length"] || response.body?.length || 0), {
-    scenario,
-    role,
-    file_size: fileSize || "na"
-  });
+  requestLatency.add(totalOpenMs, metricTags);
+  if (scenario !== "inbox") fileOpenLatency.add(totalOpenMs, metricTags);
+  responseBytes.add(Number(response.headers["Content-Length"] || response.body?.length || 0), metricTags);
 
   sleep(thinkTimeSeconds);
 }

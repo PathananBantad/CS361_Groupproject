@@ -767,6 +767,7 @@ app.get(
     requireCognitoAuth,
     loadUserRole,
     async (req, res) => {
+        res.setHeader("Cache-Control", "private, no-store");
         try {
             const [rows] = await pool.query(
                 `
@@ -2696,6 +2697,7 @@ app.get(
     requireCognitoAuth,
     loadUserRole,
     async (req, res) => {
+        res.setHeader("Cache-Control", "private, no-store");
         try {
             const { id } = req.params;
 
@@ -3076,6 +3078,7 @@ app.get(
     requireCognitoAuth,
     loadUserRole,
     async (req, res) => {
+        res.setHeader("Cache-Control", "private, no-store");
 
         try {
             const { id } = req.params;

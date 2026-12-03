@@ -1387,15 +1387,16 @@
             const fileName = doc.display_file_name || doc.file_name || "เอกสารแนบ";
             const fileExt = doc.file_extension || (fileName ? fileName.substring(fileName.lastIndexOf(".")).toLowerCase() : "");
 
-            let downloadUrl = doc.download_url || null;
-            let previewUrl = doc.preview_url || null;
+            // Detail responses may contain an already-aged URL. Never reuse it when opening a file.
+            let downloadUrl = null;
+            let previewUrl = null;
 
             const canPreview = doc.can_preview !== undefined
                 ? doc.can_preview
                 : [".pdf", ".jpg", ".jpeg", ".png"].includes(fileExt);
 
             // ขอ URL จาก Backend โดยแยก Preview และ Download
-            if (doc.id && (!downloadUrl || (canPreview && !previewUrl))) {
+            if (doc.id) {
                 try {
                     const token =
                         localStorage.getItem("docuflow_access_token") ||
@@ -1470,7 +1471,9 @@
 
             if (modalDownloadBtn) {
                 modalDownloadBtn.disabled = !effectiveDownloadUrl;
-                modalDownloadBtn.onclick = () => triggerBrowserDownload(effectiveDownloadUrl, fileName);
+                modalDownloadBtn.onclick = () => doc.id
+                    ? downloadDocumentFile(doc.id, fileName)
+                    : triggerBrowserDownload(effectiveDownloadUrl, fileName);
             }
 
             // เงื่อนไขที่ 1: PDF, JPG/JPEG, PNG (เปิดดูเนื้อหา + ดาวน์โหลดจากหน้าตัวอย่าง)
@@ -1481,7 +1484,7 @@
                 if (modalOpenTabBtn) {
                     modalOpenTabBtn.hidden = false;
                     modalOpenTabBtn.onclick = () => {
-                        window.open(finalPreviewUrl, "_blank", "noopener,noreferrer");
+                        openFreshPreviewTab(doc.id, finalPreviewUrl);
                     };
                 }
 
@@ -1600,6 +1603,36 @@
             previewFileIcon.textContent = "📄";
             previewFileTypeTag.textContent = "FILE";
             previewFileTypeTag.className = "file-type-pill";
+        }
+    }
+
+    async function openFreshPreviewTab(documentId, fallbackUrl) {
+        const previewTab = window.open("about:blank", "_blank");
+        if (!previewTab) return;
+        previewTab.opener = null;
+
+        try {
+            let previewUrl = fallbackUrl;
+            if (documentId) {
+                const response = await window.apiFetch(
+                    `${getApiBaseUrl()}/documents/${documentId}/preview-url`,
+                    { method: "GET" }
+                );
+                if (!response.ok) {
+                    throw new Error(`ขอลิงก์ Preview ไม่สำเร็จ (${response.status})`);
+                }
+                const data = await response.json();
+                if (!data.preview_url) throw new Error("ไม่พบ preview_url จาก API");
+                previewUrl = data.preview_url;
+            }
+
+            if (previewUrl.startsWith("/")) {
+                previewUrl = getApiBaseUrl().replace(/\/api$/, "") + previewUrl;
+            }
+            previewTab.location.replace(`${previewUrl}#toolbar=1&navpanes=0`);
+        } catch (error) {
+            previewTab.close();
+            console.error("Open document preview error:", error);
         }
     }
 

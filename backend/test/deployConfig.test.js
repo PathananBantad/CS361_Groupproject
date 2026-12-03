@@ -638,6 +638,10 @@ test("CloudFormation templates declare required protected and retained resources
     );
     assert.equal(appResources.DocumentBucket.DeletionPolicy, "Retain");
     assert.equal(appResources.DocumentBucket.UpdateReplacePolicy, "Retain");
+    const documentBucketCors = appResources.DocumentBucket.Properties.CorsConfiguration.CorsRules[0];
+    assert.deepEqual(documentBucketCors.AllowedOrigins, { Ref: "AllowedOrigins" });
+    assert.deepEqual(documentBucketCors.AllowedMethods, ["GET", "PUT", "HEAD"]);
+    assert.equal(applicationTemplate.Parameters.AllowedOrigins.Type, "CommaDelimitedList");
     assert.equal(
         appResources.DocumentBucket.Properties.PublicAccessBlockConfiguration.BlockPublicPolicy,
         true

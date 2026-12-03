@@ -44,6 +44,7 @@ let server;
 let baseUrl;
 let currentRole = "faculty_staff";
 let queryRows = [];
+let previousAssigneeAccess = false;
 let observedQueries = [];
 let observedAuditRows = [];
 
@@ -66,6 +67,9 @@ function installDatabaseMocks(t) {
     observedUrlCalls = [];
     t.mock.method(pool, "query", async (sql, params) => {
         observedQueries.push({ sql, params });
+        if (sql.includes("AS previous_assignee")) {
+            return [[{ previous_assignee: previousAssigneeAccess ? 1 : 0 }], []];
+        }
         if (sql.includes("INSERT INTO document_audit_trails")) {
             observedAuditRows.push(params);
             return [{ insertId: observedAuditRows.length }, []];
@@ -109,7 +113,7 @@ async function getDownload(t, { authorization } = {}) {
 async function getFileUrl(t, path, { authorization = `Bearer ${validTestToken}` } = {}) {
     installDatabaseMocks(t);
     const response = await fetch(`${baseUrl}${path}`, { headers: { Authorization: authorization } });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, headers: response.headers, body: await response.json() };
 }
 
 async function getDocuments(t, { authorization, query = "" } = {}) {
@@ -257,9 +261,10 @@ test("preview-url authorizes before issuing 300-second preview/download URLs and
         mime_type: "application/pdf"
     }];
 
-    const { status, body } = await getFileUrl(t, "/api/documents/44/preview-url");
+    const { status, headers, body } = await getFileUrl(t, "/api/documents/44/preview-url");
 
     assert.equal(status, 200);
+    assert.equal(headers.get("cache-control"), "private, no-store");
     assert.equal(body.can_preview, true);
     assert.equal(body.preview_url, "https://bucket.s3.test/documents/44/report.pdf?expires=300");
     assert.equal(body.download_url, "https://bucket.s3.test/documents/44/report.pdf?expires=300");
@@ -274,6 +279,60 @@ test("preview-url authorizes before issuing 300-second preview/download URLs and
         delivery: "presigned_url"
     });
     assert.doesNotMatch(JSON.stringify(observedAuditRows), /https:\/\/|X-Amz|expires=300/);
+});
+
+test("download-url authorizes, returns a fresh no-store attachment URL, and audits no URL", async (t) => {
+    currentRole = "faculty_staff";
+    queryRows = [{
+        id: 44,
+        owner_id: 17,
+        assignee_id: 17,
+        file_key: "documents/44/notes.docx",
+        file_name: "notes.docx",
+        file_size: 32,
+        mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    }];
+
+    const { status, headers, body } = await getFileUrl(t, "/api/documents/44/download-url");
+
+    assert.equal(status, 200);
+    assert.equal(headers.get("cache-control"), "private, no-store");
+    assert.equal(body.download_url, "https://bucket.s3.test/documents/44/notes.docx?expires=300");
+    assert.equal(body.expires_in, 300);
+    assert.deepEqual(observedUrlCalls.map(({ options }) => options), [{
+        disposition: "attachment",
+        fileName: "notes.docx",
+        contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        expiresIn: 300
+    }]);
+    assert.deepEqual(JSON.parse(observedAuditRows[0][7]), {
+        access_type: "download_url",
+        delivery: "presigned_url"
+    });
+    assert.doesNotMatch(JSON.stringify(observedAuditRows), /https:\/\/|X-Amz|expires=300/);
+});
+
+test("previous assignee can read a document through a fresh preview URL", async (t) => {
+    currentRole = "faculty_staff";
+    previousAssigneeAccess = true;
+    queryRows = [{
+        id: 44,
+        owner_id: 99,
+        assignee_id: 88,
+        file_key: "documents/44/previous.pdf",
+        file_name: "previous.pdf",
+        file_size: 13,
+        mime_type: "application/pdf"
+    }];
+
+    const { status, body } = await getFileUrl(t, "/api/documents/44/preview-url");
+
+    assert.equal(status, 200);
+    assert.equal(body.preview_url, "https://bucket.s3.test/documents/44/previous.pdf?expires=300");
+    assert.ok(observedQueries.some(({ sql, params }) =>
+        sql.includes("AS previous_assignee") && params[0] === "17" && params[1] === 44
+    ));
+    previousAssigneeAccess = false;
 });
 
 test("preview-url enables PDF, JPG, JPEG, and PNG previews", async (t) => {
@@ -322,6 +381,25 @@ test("preview-url denies unrelated faculty without signing or writing an access 
     }];
 
     const { status } = await getFileUrl(t, "/api/documents/44/preview-url");
+
+    assert.equal(status, 403);
+    assert.deepEqual(observedUrlCalls, []);
+    assert.deepEqual(observedAuditRows, []);
+});
+
+test("download-url denies unrelated faculty without signing or writing an access audit", async (t) => {
+    currentRole = "faculty_staff";
+    queryRows = [{
+        id: 44,
+        owner_id: 99,
+        assignee_id: 88,
+        file_key: "documents/44/private.docx",
+        file_name: "private.docx",
+        file_size: 13,
+        mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    }];
+
+    const { status } = await getFileUrl(t, "/api/documents/44/download-url");
 
     assert.equal(status, 403);
     assert.deepEqual(observedUrlCalls, []);
