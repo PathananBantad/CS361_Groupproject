@@ -4,7 +4,7 @@
 
 ## Live Application
 
-**Frontend:** https://cs361-groupproject.amplify.app/
+**DocFlow:** https://cs361-groupproject.amplify.app/
 
 **Repository:** [CS361_Groupproject](https://github.com/PathananBantad/CS361_Groupproject)
 
