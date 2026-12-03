@@ -1,0 +1,8 @@
+{
+  "name": "cs361-groupproject",
+  "deploy": {
+    "install": "echo 'No frontend dependencies to install'",
+    "build": "mkdir -p frontend/dist && cp -r frontend/html frontend/dist/ && cp frontend/html/index.html frontend/dist/index.html && cp -r frontend/css frontend/dist/ && cp -r frontend/js frontend/dist/ && if [ -n \"$DOCUFLOW_API_URL\" ]; then node scripts/generate-frontend-env.js frontend/dist/js/env.js; fi",
+    "output_directory": "frontend/dist"
+  }
+}
