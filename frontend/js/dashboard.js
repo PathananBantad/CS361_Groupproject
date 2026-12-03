@@ -348,6 +348,7 @@ function inboxLabels(doc) {
 
 // #79 ป้ายขั้นหัวหน้าสาขา: บอกสารบรรณว่าเรื่องนี้รอหัวหน้า / หัวหน้าสั่งแล้ว / ถูกส่งกลับ
 const REVIEW_BADGES = {
+    SCREENING: { cls: "review-pending", text: "รอผู้รับผิดชอบส่งหัวหน้า" },
     PENDING: { cls: "review-pending", text: "รอหัวหน้าพิจารณา" },
     DIRECTED: { cls: "review-directed", text: "หัวหน้าสั่งการแล้ว · รอแจกจ่าย" },
     RETURNED: { cls: "review-returned", text: "ถูกส่งกลับ · ต้องแก้ไข" },
@@ -369,7 +370,7 @@ function reviewLabel(doc) {
 }
 
 function updateReviewFilterCounts() {
-    const counts = { PENDING: 0, DIRECTED: 0, RETURNED: 0, DONE: 0 };
+    const counts = { SCREENING: 0, PENDING: 0, DIRECTED: 0, RETURNED: 0, DONE: 0 };
     for (const doc of documents) {
         if (doc.reviewState in counts) counts[doc.reviewState] += 1;
     }
@@ -873,9 +874,14 @@ async function loadHeadPendingCount() {
     try {
         const response = await window.apiFetch(`${getApiBaseUrl()}/me/pending-counts`);
         if (!response.ok) return;
-        const { head_pending: count } = await response.json();
+        const counts = await response.json();
+        // ผู้รับผิดชอบเรื่อง: รอส่งหัวหน้า + ถูกส่งกลับ + รอแจกจ่าย
+        const isResponsible = currentRole === "responsible_person";
+        const count = isResponsible
+            ? counts.to_submit + counts.returned + counts.to_distribute
+            : counts.head_pending;
         if (!Number.isInteger(count) || count < 0) return;
-        badge.textContent = `รอพิจารณา ${count}`;
+        badge.textContent = isResponsible ? `หนังสือราชการ ${count}` : `รอพิจารณา ${count}`;
         badge.hidden = false;
     } catch {
         badge.hidden = true;
@@ -898,7 +904,7 @@ function initializeDashboard() {
     if (["branch_head", "admin"].includes(savedRole)) {
         document.getElementById("headReviewNav").hidden = false;
     }
-    if (["branch_head", "admin"].includes(savedRole)) void loadHeadPendingCount();
+    if (["branch_head", "responsible_person", "admin"].includes(savedRole)) void loadHeadPendingCount();
     document.getElementById("inboxSortControl").hidden = !["faculty_staff", "responsible_person"].includes(savedRole);
     currentUsername = savedUser || "-";
     const inboxGroupKey = `docuflow_inbox_group:${currentRole}:${(currentUsername || "").trim().toLowerCase()}`;
@@ -914,8 +920,8 @@ function initializeDashboard() {
 
     initRoleManagement();
     document.getElementById("executiveReadOnly").hidden = currentRole !== "executive";
-    // #79 แถบกรองหนังสือราชการสำหรับสารบรรณและ admin (คนที่ต้องส่งใหม่ / แจกจ่าย)
-    document.getElementById("reviewFilters").hidden = !["document_officer", "admin"].includes(currentRole);
+    // #79 แถบกรองหนังสือราชการสำหรับสารบรรณ (ติดตาม) ผู้รับผิดชอบเรื่องและ admin (ส่งหัวหน้า / ส่งใหม่ / แจกจ่าย)
+    document.getElementById("reviewFilters").hidden = !["document_officer", "responsible_person", "admin"].includes(currentRole);
     mountInboxGroupFilters();
     syncFilterButtons();
     setupSorting();
@@ -925,7 +931,10 @@ function initializeDashboard() {
 initializeDashboard();
 
 // Expose fetchDocuments for external trigger and listen to status change events
-window.fetchDocuments = fetchDocuments;
+window.fetchDocuments = () => {
+    if (["branch_head", "responsible_person", "admin"].includes(currentRole)) void loadHeadPendingCount();
+    return fetchDocuments();
+};
 window.addEventListener("docuflow:statusChanged", () => {
     fetchDocuments();
 });

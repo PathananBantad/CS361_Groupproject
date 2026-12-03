@@ -183,7 +183,7 @@ function syncOfficialRegistrationUI() {
     assigneeInput.disabled = isOfficial;
     recipientInput.required = !isOfficial;
     copyAssigneeButton.disabled = isOfficial || !assigneeInput.value.trim();
-    submitText.textContent = isOfficial ? "ลงทะเบียนและส่งให้หัวหน้าสาขา" : "ลงทะเบียนเอกสาร";
+    submitText.textContent = isOfficial ? "ลงทะเบียนและส่งให้ผู้รับผิดชอบเรื่อง" : "ลงทะเบียนเอกสาร";
 }
 
 docNoInput?.addEventListener("input", () => {
@@ -644,7 +644,7 @@ registerForm.addEventListener("submit", async (event) => {
 
         rememberSenderSuggestion(senderSuggestionFields.department, senderDept);
         rememberSenderSuggestion(senderSuggestionFields.sender, senderName);
-        alert(`✓ ลงทะเบียนเอกสารสำเร็จ!\n\nเลขอ้างอิงระบบ: ${docData.reference_no}\nประเภทเอกสาร: ${docData.document_type}\nไฟล์แนบ: ${file ? file.name : '-'}${docData.review_state === "PENDING" ? "\n\nส่งให้หัวหน้าสาขาพิจารณาแล้ว" : ""}`);
+        alert(`✓ ลงทะเบียนเอกสารสำเร็จ!\n\nเลขอ้างอิงระบบ: ${docData.reference_no}\nประเภทเอกสาร: ${docData.document_type}\nไฟล์แนบ: ${file ? file.name : '-'}${docData.review_state === "SCREENING" ? "\n\nส่งให้ผู้รับผิดชอบเรื่องแล้ว" : ""}`);
 
         // Reset แบบฟอร์ม
         registerForm.reset();

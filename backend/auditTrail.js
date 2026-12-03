@@ -22,6 +22,7 @@ const AUDIT_EVENTS = Object.freeze({
     // #79 ขั้นหัวหน้าสาขาของหนังสือราชการ
     HEAD_REVIEW_REQUESTED: "HEAD_REVIEW_REQUESTED",
     HEAD_DIRECTED: "HEAD_DIRECTED",
+    SCREENING_REQUESTED: "SCREENING_REQUESTED",
     HEAD_RETURNED: "HEAD_RETURNED",
     RESUBMITTED: "RESUBMITTED",
     DISTRIBUTED: "DISTRIBUTED"
@@ -82,6 +83,12 @@ const AUDIT_EVENT_METADATA = Object.freeze({
         label_en: "Share Link Revoked",
         icon: "⛔",
         color: "red"
+    },
+    [AUDIT_EVENTS.SCREENING_REQUESTED]: {
+        label_th: "ส่งหนังสือราชการให้ผู้รับผิดชอบเรื่อง",
+        label_en: "Sent to Responsible Person",
+        icon: "📥",
+        color: "orange"
     },
     [AUDIT_EVENTS.HEAD_REVIEW_REQUESTED]: {
         label_th: "ส่งหนังสือราชการให้หัวหน้าสาขาพิจารณา",

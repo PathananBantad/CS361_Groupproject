@@ -1,4 +1,5 @@
 const { runV7Migration } = require("./database/migrations/v7");
+const { runV8Migration } = require("./database/migrations/v7.2");
 
 // รันซ้ำได้ทุกขั้น: CREATE ... IF NOT EXISTS / ตรวจ INFORMATION_SCHEMA ก่อน ALTER / seed แบบไม่ซ้ำ
 // ไม่มีการ DROP หรือ RENAME column เดิม
@@ -266,6 +267,9 @@ async function runMigration(pool, log = console.log) {
 
     // 12. V7: share link, pins, seen_at, หัวหน้าสาขา, index ของ Inbox (ดู docs/ERD-V7.md)
     await runV7Migration(pool, log);
+
+    // 13. V8: หนังสือราชการผ่านผู้รับผิดชอบเรื่องก่อนหัวหน้าสาขา (SCREENING)
+    await runV8Migration(pool, log);
 
     log("✅ ตรวจสอบและสร้างโครงสร้างตารางทุกส่วน (รวม Audit Trail, Workflow V3 และ V7) สำเร็จเรียบร้อย!");
     const [tables] = await pool.query("SHOW TABLES");

@@ -19,6 +19,7 @@ let BASE;
 const PREFIX = "e2e.v7hr.";
 const USERS = {
     officer: "document_officer",
+    som: "responsible_person",
     admin: "admin",
     head: "branch_head",
     profA: "faculty_staff",
@@ -110,7 +111,7 @@ async function run() {
     await setupUsers();
 
     const headBefore = await counts("head");
-    const officerBefore = await counts("officer");
+    const somBefore = await counts("som");
 
     // ---------- เส้นทางที่ 1: เอกสารทั่วไป ----------
     console.log("-- เอกสารทั่วไป --");
@@ -127,32 +128,37 @@ async function run() {
     console.log("\n-- หนังสือราชการ --");
     const official = await register({ is_official: true });
     const docId = official.body?.id;
-    check("ลงทะเบียนหนังสือราชการ 201, PENDING, ไม่มีผู้รับ",
-        official.status === 201 && official.body.review_state === "PENDING" && official.body.assignee_id == null, brief(official));
+    check("ลงทะเบียนหนังสือราชการ 201, SCREENING, ไม่มีผู้รับ",
+        official.status === 201 && official.body.review_state === "SCREENING" && official.body.assignee_id == null, brief(official));
     if (!docId) throw new Error("ลงทะเบียนหนังสือราชการไม่สำเร็จ");
     const ref = official.body.reference_no;
     check("ไม่สร้าง assignment", (await rowCount("document_assignments", docId)) === 0);
+
+    check("หัวหน้ายังไม่เห็นก่อนผู้รับผิดชอบเรื่องส่ง", !(await queueIds("PENDING")).includes(docId));
+    check("สารบรรณส่งหัวหน้าเองไม่ได้ (403)", (await call("officer", "POST", `/api/documents/${docId}/submit-head`, {})).status === 403);
+    const sent = await call("som", "POST", `/api/documents/${docId}/submit-head`, {});
+    check("ผู้รับผิดชอบเรื่องส่งหัวหน้า (200, PENDING)", sent.status === 200 && sent.body.review_state === "PENDING", brief(sent));
 
     const queue = await call("head", "GET", "/api/head/reviews?state=PENDING");
     check("อยู่ในคิว PENDING ของหัวหน้า", queue.body?.data?.some(d => d.id === docId), brief(queue));
     check("คิวส่ง recipients ที่มีผู้รับทดสอบ", queue.body?.recipients?.some(u => u.id === users.profA.id));
     check("pending-counts หัวหน้า head_pending +1", (await counts("head")).head_pending === headBefore.head_pending + 1);
 
-    const early = await call("officer", "POST", `/api/documents/${docId}/assign`, { assignee_id: users.profA.id });
+    const early = await call("som", "POST", `/api/documents/${docId}/assign`, { assignee_id: users.profA.id });
     check("Assign ก่อนหัวหน้าสั่ง → 409 HEAD_REVIEW_REQUIRED", early.status === 409 && early.body.code === "HEAD_REVIEW_REQUIRED", brief(early));
 
     check("ส่งกลับไม่มีเหตุผล → 400",
         (await call("head", "POST", `/api/documents/${docId}/head-review`, { decision: "RETURNED", reason: "" })).status === 400);
     const returned = await call("head", "POST", `/api/documents/${docId}/head-review`, { decision: "RETURNED", reason: "แนบเอกสารไม่ครบ" });
     check("หัวหน้าส่งกลับพร้อมเหตุผล (201)", returned.status === 201 && returned.body.review_state === "RETURNED", brief(returned));
-    check("pending-counts สารบรรณ returned +1", (await counts("officer")).returned === officerBefore.returned + 1);
+    check("pending-counts ผู้รับผิดชอบเรื่อง returned +1", (await counts("som")).returned === somBefore.returned + 1);
 
-    const detailReturned = await call("officer", "GET", `/api/documents/${docId}`);
+    const detailReturned = await call("som", "GET", `/api/documents/${docId}`);
     check("รายละเอียดเอกสารให้สิทธิ์ resubmit และเห็นเหตุผล",
         detailReturned.body?.permissions?.resubmit === true && detailReturned.body?.head_review?.reason === "แนบเอกสารไม่ครบ",
         brief(detailReturned));
 
-    const resubmit = await call("officer", "POST", `/api/documents/${docId}/resubmit`, { note: "แนบเอกสารเพิ่มแล้ว" });
+    const resubmit = await call("som", "POST", `/api/documents/${docId}/resubmit`, { note: "แนบเอกสารเพิ่มแล้ว" });
     check("ส่งใหม่ใช้เลขอ้างอิงเดิม", resubmit.status === 200 && resubmit.body.reference_no === ref, brief(resubmit));
 
     // กดซ้ำพร้อมกัน: หัวหน้าสั่งการ 4 ครั้ง
@@ -164,19 +170,19 @@ async function run() {
     const directedTo = ok[0]?.body?.head_review?.assignee_id;
     const other = directedTo === users.profA.id ? users.profB.id : users.profA.id;
     check("document_head_reviews มี 2 แถว (ส่งกลับ + สั่งการ)", (await rowCount("document_head_reviews", docId)) === 2);
-    check("pending-counts สารบรรณ to_distribute +1", (await counts("officer")).to_distribute === officerBefore.to_distribute + 1);
+    check("pending-counts ผู้รับผิดชอบเรื่อง to_distribute +1", (await counts("som")).to_distribute === somBefore.to_distribute + 1);
 
-    const wrong = await call("officer", "POST", `/api/documents/${docId}/assign`, { assignee_id: other });
+    const wrong = await call("som", "POST", `/api/documents/${docId}/assign`, { assignee_id: other });
     check("Assign คนอื่น → 409 HEAD_REVIEW_ASSIGNEE_MISMATCH",
         wrong.status === 409 && wrong.body.code === "HEAD_REVIEW_ASSIGNEE_MISMATCH", brief(wrong));
 
     // 2 คนแจกจ่ายพร้อมกัน
     const distribute = await Promise.all([
-        call("officer", "POST", `/api/documents/${docId}/assign`, { assignee_id: directedTo }),
+        call("som", "POST", `/api/documents/${docId}/assign`, { assignee_id: directedTo }),
         call("admin", "POST", `/api/documents/${docId}/assign`, { assignee_id: directedTo })
     ]);
     check("แจกจ่ายพร้อมกัน 2 คน สำเร็จ 1 ครั้ง",
-        distribute.filter(r => r.status === 200).length === 1 && distribute.filter(r => r.status === 409).length === 1,
+        distribute.filter(r => r.status === 200).length === 1 && distribute.filter(r => r.status !== 200 && [403, 409].includes(r.status)).length === 1,
         distribute.map(brief).join(" | "));
     check("ไม่มี assignment ซ้ำ", (await rowCount("document_assignments", docId)) === 1);
 
@@ -186,7 +192,7 @@ async function run() {
 
     const trail = await events(docId);
     check("Audit ครบ", JSON.stringify(trail) === JSON.stringify([
-        "DOCUMENT_CREATE", "HEAD_REVIEW_REQUESTED", "HEAD_RETURNED", "RESUBMITTED", "HEAD_DIRECTED", "ASSIGN", "DISTRIBUTED"
+        "DOCUMENT_CREATE", "SCREENING_REQUESTED", "HEAD_REVIEW_REQUESTED", "HEAD_RETURNED", "RESUBMITTED", "HEAD_DIRECTED", "ASSIGN", "DISTRIBUTED"
     ]), trail.join(","));
 
     const receiver = directedTo === users.profA.id ? "profA" : "profB";
@@ -195,10 +201,10 @@ async function run() {
         forReceiver.status === 200 && forReceiver.body.head_review?.note === "ดำเนินการภายในศุกร์นี้", brief(forReceiver));
 
     const headAfter = await counts("head");
-    const officerAfter = await counts("officer");
+    const somAfter = await counts("som");
     check("pending-counts กลับเท่าเดิมหลังแจกจ่าย",
         headAfter.head_pending === headBefore.head_pending &&
-        officerAfter.to_distribute === officerBefore.to_distribute && officerAfter.returned === officerBefore.returned);
+        somAfter.to_distribute === somBefore.to_distribute && somAfter.returned === somBefore.returned);
 }
 
 (async () => {

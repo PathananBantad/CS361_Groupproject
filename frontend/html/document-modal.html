@@ -215,6 +215,11 @@
                 <section class="modal-workflow-card official-review-card" id="modalHeadReview" hidden>
                     <h3 class="details-section-title">คำสั่งหัวหน้าสาขา</h3>
                     <p class="official-review-state" id="modalHeadReviewState"></p>
+                    <div id="modalHeadSubmit" hidden>
+                        <label class="status-input-label" for="modalSubmitHeadNote">หมายเหตุถึงหัวหน้าสาขา (ถ้ามี)</label>
+                        <textarea id="modalSubmitHeadNote" class="status-remarks-input" rows="2" maxlength="2000"></textarea>
+                        <button type="button" class="btn-workflow-primary" id="modalSubmitHeadButton">ส่งให้หัวหน้าสาขา</button>
+                    </div>
                     <div id="modalHeadDirective" hidden>
                         <p>ผู้รับ: <strong id="modalHeadReviewAssignee">-</strong></p>
                         <p>หมายเหตุ: <span class="modal-head-review-note" id="modalHeadReviewNote">-</span></p>
@@ -222,9 +227,11 @@
                     </div>
                     <div id="modalHeadReturned" hidden>
                         <p>เหตุผลที่ส่งกลับ: <span class="modal-head-review-note" id="modalHeadReviewReason">-</span></p>
+                        <div id="modalResubmitForm">
                         <label class="status-input-label" for="modalResubmitNote">สิ่งที่แก้ไข (จำเป็น)</label>
                         <textarea id="modalResubmitNote" class="status-remarks-input" rows="3" maxlength="2000" required placeholder="อธิบายสิ่งที่แก้ไขก่อนส่งอีกครั้ง"></textarea>
                         <button type="button" class="btn-workflow-primary" id="modalResubmitButton">ส่งอีกครั้ง</button>
+                        </div>
                     </div>
                 </section>
                 <div id="forwardSectionContainer"></div>

@@ -1109,6 +1109,7 @@
             const legacyNote = window.DocuFlowInbox?.headNote(doc) || "";
             card.hidden = !legacyNote;
             document.getElementById("modalHeadReviewState").textContent = "หมายเหตุจากหัวหน้าสาขา";
+            document.getElementById("modalHeadSubmit").hidden = true;
             document.getElementById("modalHeadDirective").hidden = true;
             document.getElementById("modalHeadReturned").hidden = true;
             document.getElementById("modalHeadReviewNote").textContent = legacyNote;
@@ -1116,7 +1117,7 @@
         }
 
         card.hidden = false;
-        const stateLabels = { PENDING: "รอหัวหน้าสาขาพิจารณา", DIRECTED: "รอสารบรรณแจกจ่าย", RETURNED: "ถูกส่งกลับให้แก้ไข", DONE: "แจกจ่ายแล้ว" };
+        const stateLabels = { SCREENING: "รอผู้รับผิดชอบเรื่องส่งให้หัวหน้าสาขา", PENDING: "รอหัวหน้าสาขาพิจารณา", DIRECTED: "รอผู้รับผิดชอบเรื่องแจกจ่าย", RETURNED: "ถูกส่งกลับให้แก้ไข", DONE: "แจกจ่ายแล้ว" };
         document.getElementById("modalHeadReviewState").textContent = stateLabels[state] || "สถานะการพิจารณา: -";
         const directive = document.getElementById("modalHeadDirective");
         const returned = document.getElementById("modalHeadReturned");
@@ -1126,9 +1127,36 @@
         document.getElementById("modalHeadReviewNote").textContent = headReview?.note || "-";
         document.getElementById("modalHeadReviewReason").textContent = headReview?.reason || "-";
 
+        // ปุ่มแสดงตามสิทธิ์จาก API: ส่งหัวหน้า / ส่งใหม่ / แจกจ่าย เป็นงานของผู้รับผิดชอบเรื่อง (และ admin)
+        const permissions = doc.permissions || {};
+        document.getElementById("modalHeadSubmit").hidden = permissions.submit_head !== true;
+        document.getElementById("modalResubmitForm").hidden = permissions.resubmit !== true;
+        const submitHead = document.getElementById("modalSubmitHeadButton");
+        const submitNote = document.getElementById("modalSubmitHeadNote");
+        submitNote.value = "";
+        submitHead.disabled = permissions.submit_head !== true;
+        submitHead.onclick = async () => {
+            if (submitHead.disabled) return;
+            submitHead.disabled = true;
+            try {
+                const response = await window.apiFetch(`${getApiBaseUrl()}/documents/${encodeURIComponent(doc.id)}/submit-head`, {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ note: submitNote.value.trim() })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(result.error || result.code || `ส่งให้หัวหน้าสาขาไม่สำเร็จ (${response.status})`);
+                await openDocumentModal(doc.id);
+                window.fetchDocuments?.();
+            } catch (error) {
+                showAlert(error.message, "error", "ส่งให้หัวหน้าสาขาไม่สำเร็จ");
+                submitHead.disabled = false;
+            }
+        };
+
         const distribute = document.getElementById("modalDistributeButton");
         if (distribute) {
             distribute.textContent = `แจกจ่ายให้ ${headReview?.assignee_name || "ผู้รับตามคำสั่ง"}`;
+            distribute.hidden = permissions.distribute !== true;
             distribute.disabled = state !== "DIRECTED" || !headReview?.assignee_id;
             distribute.onclick = async () => {
                 if (distribute.disabled) return;
@@ -1220,7 +1248,7 @@
         if (!isOfficialFlowOpen) window.DocuFlowShareLinks?.mount(document.getElementById("documentShareLinks"), doc);
         const forwardHost = document.getElementById("forwardSectionContainer");
         forwardHost?.replaceChildren();
-        const officialGate = isOfficial && ["PENDING", "RETURNED", "DIRECTED"].includes(reviewState);
+        const officialGate = isOfficial && ["SCREENING", "PENDING", "RETURNED", "DIRECTED"].includes(reviewState);
         if (window.DocuFlowAssignment && !officialGate) {
             window.DocuFlowAssignment.mount(doc, {
                 // #79 หนังสือราชการที่ยังไม่แจกจ่าย: ใช้แผงขั้นหัวหน้าสาขาแทนฟอร์มส่งต่อ

@@ -31,15 +31,18 @@ describe("#79 unit: branch_head RBAC และ helper", () => {
         assert.equal(resolvePrimaryRole(["branch_head", "admin"]), "admin");
     });
 
-    test("head_review เฉพาะ branch_head และ admin (officer/executive ไม่ได้) และ resubmit เฉพาะ officer/admin", () => {
+    test("head_review เฉพาะ branch_head และ admin (officer/executive ไม่ได้) และ submit_head/resubmit เฉพาะ responsible/admin", () => {
         assert.equal(canPerformAction(["branch_head"], "head_review"), true);
         assert.equal(canPerformAction(["admin"], "head_review"), true);
         for (const role of ["document_officer", "executive", "faculty_staff", "responsible_person"]) {
             assert.equal(canPerformAction([role], "head_review"), false, role);
         }
-        assert.equal(canPerformAction(["document_officer"], "resubmit"), true);
-        assert.equal(canPerformAction(["admin"], "resubmit"), true);
-        assert.equal(canPerformAction(["branch_head"], "resubmit"), false);
+        for (const action of ["submit_head", "resubmit"]) {
+            for (const role of ["responsible_person", "admin"]) assert.equal(canPerformAction([role], action), true, role);
+            for (const role of ["document_officer", "branch_head", "faculty_staff", "executive"]) {
+                assert.equal(canPerformAction([role], action), false, `${role} ${action}`);
+            }
+        }
         assert.equal(canPerformAction(["branch_head"], "assign"), false);
     });
 
@@ -52,6 +55,25 @@ describe("#79 unit: branch_head RBAC และ helper", () => {
         assert.equal(read({ ...normal, assignee_id: 7 }), true);
         assert.equal(canAccessDocument({ roles: ["branch_head"], userId: 7, document: official, action: "head_review" }), true);
         assert.equal(canAccessDocument({ roles: ["branch_head"], userId: 7, document: normal, action: "head_review" }), false);
+    });
+
+    test("หนังสือราชการก่อนแจกจ่าย: ผู้รับผิดชอบเรื่องอ่าน/แจกจ่าย หัวหน้ายังไม่เห็น SCREENING และสารบรรณแจกจ่ายไม่ได้", () => {
+        const doc = { id: 1, is_official: 1, review_state: "SCREENING", assignee_id: null, status: "Received" };
+        const can = (role, action, document = doc) => canAccessDocument({ roles: [role], userId: 7, document, action });
+        assert.equal(can("responsible_person", "read"), true);
+        assert.equal(can("branch_head", "read"), false);
+        assert.equal(can("branch_head", "read", { ...doc, review_state: "PENDING" }), true);
+        assert.equal(can("faculty_staff", "read"), false);
+        const directed = { ...doc, review_state: "DIRECTED" };
+        for (const action of ["assign", "forward"]) {
+            assert.equal(can("responsible_person", action, directed), true);
+            assert.equal(can("admin", action, directed), true);
+            assert.equal(can("document_officer", action, directed), false);
+            assert.equal(can("document_officer", action, { ...doc, review_state: "DONE" }), true);
+            assert.equal(can("responsible_person", action, { ...doc, review_state: "DONE" }), false);
+        }
+        // เอกสารทั่วไปไม่เปลี่ยน
+        assert.equal(can("responsible_person", "read", { ...doc, is_official: 0, review_state: null }), false);
     });
 
     test("parseIsOfficial รับ boolean / 1,0 / 'true','false' และปฏิเสธค่าอื่น", () => {
@@ -87,6 +109,7 @@ const DB_NAME = `headreview_test_${Date.now()}`;
 // cognito_sub = sub-<key>, username = <key>@test.invalid
 const PEOPLE = {
     officer: { role: "document_officer", name: "เจ้าหน้าที่สารบรรณ" },
+    som: { role: "responsible_person", name: "ผู้รับผิดชอบเรื่อง" },
     head: { role: "branch_head", name: "อ.ฐาปนา (หัวหน้าสาขา)" },
     profA: { role: "faculty_staff", name: "อ.ผู้รับ A" },
     profB: { role: "faculty_staff", name: "อ.ผู้รับ B" },
@@ -166,6 +189,15 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
         return res.body;
     }
 
+    const submitHead = (who, docId, note) => api(who, "POST", `/api/documents/${docId}/submit-head`, { note });
+    // ลงทะเบียนหนังสือราชการแล้วให้ผู้รับผิดชอบเรื่องส่งถึงหัวหน้า (PENDING)
+    async function registerPending() {
+        const doc = await register({ is_official: true });
+        const sent = await submitHead("som", doc.id);
+        assert.equal(sent.status, 200, JSON.stringify(sent.body));
+        return doc;
+    }
+
     const directTo = (who, docId, assignee, note = "ดำเนินการให้ทันวันศุกร์") =>
         api(who, "POST", `/api/documents/${docId}/head-review`, { decision: "DIRECTED", assignee_id: assignee, note });
     const queueIds = async (state = "PENDING") =>
@@ -205,14 +237,39 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
     });
 
     // -------------------- เส้นทางที่ 2: หนังสือราชการ ครบวงจร --------------------
-    test("หนังสือราชการ: PENDING → RETURNED → resubmit → DIRECTED → แจกจ่าย → DONE พร้อมประวัติครบ", async () => {
+    test("หนังสือราชการ: SCREENING → PENDING → RETURNED → resubmit → DIRECTED → แจกจ่าย → DONE พร้อมประวัติครบ", async () => {
         const doc = await register({ is_official: true });
         assert.equal(doc.is_official, 1);
-        assert.equal(doc.review_state, "PENDING");
+        assert.equal(doc.review_state, "SCREENING");
         assert.equal(doc.assignee_id, null, "ต้องไม่สร้าง assignment");
         assert.equal(doc.status, "Received");
         assert.equal(await countRows("document_assignments", doc.id), 0);
         const referenceNo = doc.reference_no;
+
+        // อยู่กับผู้รับผิดชอบเรื่องก่อน: หัวหน้ายังไม่เห็น และข้ามขั้นไม่ได้
+        assert.equal((await queueIds()).includes(doc.id), false);
+        assert.equal((await api("head", "GET", `/api/documents/${doc.id}`)).status, 403);
+        assert.equal((await api("head", "PUT", `/api/documents/${doc.id}/pin`)).status, 403);
+        assert.equal((await api("head", "GET", "/api/documents")).body.data.some(d => d.id === doc.id), false);
+        assert.equal((await directTo("head", doc.id, ids.profA)).body.code, "INVALID_REVIEW_STATE");
+        const somList = (await api("som", "GET", "/api/documents")).body.data;
+        assert.equal(somList.find(d => d.id === doc.id)?.review_state, "SCREENING");
+        assert.ok((await api("som", "GET", "/api/me/pending-counts")).body.to_submit >= 1);
+        const forSom = await api("som", "GET", `/api/documents/${doc.id}`);
+        assert.equal(forSom.status, 200);
+        assert.equal(forSom.body.permissions.submit_head, true);
+        assert.equal(forSom.body.permissions.distribute, false);
+        const forOfficer = (await api("officer", "GET", `/api/documents/${doc.id}`)).body.permissions;
+        assert.equal(forOfficer.submit_head, false);
+        for (const who of ["officer", "head", "profA", "executive"]) {
+            assert.equal((await submitHead(who, doc.id)).status, 403, who);
+        }
+        const early0 = await api("som", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA });
+        assert.equal(early0.body.code, "HEAD_REVIEW_REQUIRED");
+        assert.equal(early0.body.review_state, "SCREENING");
+        // ส่งพร้อมกันสำเร็จครั้งเดียว
+        const submits = await Promise.all(["som", "admin", "som"].map(who => submitHead(who, doc.id, "ตรวจแล้ว")));
+        assert.deepEqual(submits.map(r => r.status).sort(), [200, 409, 409]);
 
         // คิวหัวหน้า + ตัวเลข navbar
         const queue = await api("head", "GET", "/api/head/reviews");
@@ -233,16 +290,18 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
         assert.equal(detailForHead.status, 200);
         assert.equal(detailForHead.body.permissions.head_review, true);
 
-        // แจกจ่ายก่อนหัวหน้าสั่ง → 409 (officer และ admin; ทั้ง assign และ forward)
-        for (const who of ["officer", "admin"]) {
+        // แจกจ่ายก่อนหัวหน้าสั่ง → 409 (ผู้รับผิดชอบเรื่องและ admin; ทั้ง assign และ forward)
+        for (const who of ["som", "admin"]) {
             const early = await api(who, "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA });
             assert.equal(early.status, 409, who);
             assert.equal(early.body.code, "HEAD_REVIEW_REQUIRED");
             assert.equal(early.body.review_state, "PENDING");
         }
-        const earlyForward = await api("officer", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profA });
+        const earlyForward = await api("som", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profA });
         assert.equal(earlyForward.status, 409);
         assert.equal(earlyForward.body.code, "HEAD_REVIEW_REQUIRED");
+
+        assert.equal((await api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA })).status, 403);
 
         // ส่งกลับต้องมีเหตุผล
         const noReason = await api("head", "POST", `/api/documents/${doc.id}/head-review`, { decision: "RETURNED", reason: "  " });
@@ -259,22 +318,22 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
         assert.equal(returned.body.head_review.head_name, PEOPLE.head.name);
 
         // ส่งกลับแล้วยังแจกจ่ายไม่ได้ และสั่งการซ้ำไม่ได้จนกว่าจะส่งใหม่
-        const whileReturned = await api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA });
+        const whileReturned = await api("som", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA });
         assert.equal(whileReturned.status, 409);
         assert.equal(whileReturned.body.review_state, "RETURNED");
         assert.equal((await directTo("head", doc.id, ids.profA)).body.code, "INVALID_REVIEW_STATE");
 
-        const officerCounts = await api("officer", "GET", "/api/me/pending-counts");
-        assert.ok(officerCounts.body.returned >= 1);
-        assert.deepEqual(Object.keys(officerCounts.body).sort(), ["head_pending", "inbox_new", "returned", "to_distribute"]);
-        assert.equal(officerCounts.body.head_pending, 0, "officer ไม่ใช่หัวหน้า");
+        const somCounts = await api("som", "GET", "/api/me/pending-counts");
+        assert.ok(somCounts.body.returned >= 1);
+        assert.deepEqual(Object.keys(somCounts.body).sort(), ["head_pending", "inbox_new", "returned", "to_distribute", "to_submit"]);
+        assert.equal(somCounts.body.head_pending, 0, "ผู้รับผิดชอบเรื่องไม่ใช่หัวหน้า");
 
         // ส่งใหม่ต้องบอกว่าแก้อะไร
-        const noNote = await api("officer", "POST", `/api/documents/${doc.id}/resubmit`, {});
+        const noNote = await api("som", "POST", `/api/documents/${doc.id}/resubmit`, {});
         assert.equal(noNote.status, 400);
         assert.equal(noNote.body.code, "INVALID_NOTE");
 
-        const resubmit = await api("officer", "POST", `/api/documents/${doc.id}/resubmit`, { note: "แนบเอกสารประกอบเพิ่มแล้ว" });
+        const resubmit = await api("som", "POST", `/api/documents/${doc.id}/resubmit`, { note: "แนบเอกสารประกอบเพิ่มแล้ว" });
         assert.equal(resubmit.status, 200, JSON.stringify(resubmit.body));
         assert.deepEqual(resubmit.body, { document_id: doc.id, reference_no: referenceNo, review_state: "PENDING" });
         assert.ok((await queueIds()).includes(doc.id));
@@ -295,29 +354,33 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
         assert.equal(directed.body.head_review.note, "ดำเนินการให้ทันวันศุกร์");
         assert.equal((await queueIds()).includes(doc.id), false);
         assert.ok((await queueIds("DIRECTED")).includes(doc.id));
-        assert.ok((await api("officer", "GET", "/api/me/pending-counts")).body.to_distribute >= 1);
+        assert.ok((await api("som", "GET", "/api/me/pending-counts")).body.to_distribute >= 1);
 
-        // list ของสารบรรณเห็น head_review ล่าสุด
-        const list = await api("officer", "GET", "/api/documents");
+        // list ของผู้รับผิดชอบเรื่องเห็น head_review ล่าสุด
+        const list = await api("som", "GET", "/api/documents");
         const listed = list.body.data.find(d => d.id === doc.id);
         assert.equal(listed.review_state, "DIRECTED");
         assert.equal(listed.head_review.assignee_id, ids.profA);
         assert.equal("head_review_id" in listed, false);
 
         // แจกจ่ายให้คนอื่น → 409 (assign และ forward)
-        const wrong = await api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profB });
+        const wrong = await api("som", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profB });
         assert.equal(wrong.status, 409);
         assert.equal(wrong.body.code, "HEAD_REVIEW_ASSIGNEE_MISMATCH");
         assert.equal(wrong.body.directed_assignee_id, ids.profA);
-        const wrongForward = await api("officer", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profB });
+        const wrongForward = await api("som", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profB });
         assert.equal(wrongForward.status, 409);
         assert.equal(wrongForward.body.code, "HEAD_REVIEW_ASSIGNEE_MISMATCH");
-        const byName = await api("officer", "POST", `/api/documents/${doc.id}/forward`, { receiver_name: "ภาควิชา" });
+        const byName = await api("som", "POST", `/api/documents/${doc.id}/forward`, { receiver_name: "ภาควิชา" });
         assert.equal(byName.status, 409, "ส่งต่อแบบระบุชื่ออย่างเดียวไม่นับเป็นผู้รับที่สั่งการ");
         assert.equal(await countRows("document_assignments", doc.id), 0);
 
+        // สารบรรณแจกจ่ายเองไม่ได้ แม้ตรงผู้รับ
+        assert.equal((await api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA })).status, 403);
+        assert.equal((await api("som", "GET", `/api/documents/${doc.id}`)).body.permissions.distribute, true);
+
         // แจกจ่ายให้ผู้รับที่หัวหน้าเลือก → DONE
-        const ok = await api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA });
+        const ok = await api("som", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA });
         assert.equal(ok.status, 200, JSON.stringify(ok.body));
         assert.equal(ok.body.data.review_state, "DONE");
         assert.equal(ok.body.data.assignee_id, ids.profA);
@@ -337,7 +400,7 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
 
         // ประวัติครบในเอกสารเดิม
         assert.deepEqual(await auditEvents(doc.id), [
-            "DOCUMENT_CREATE", "HEAD_REVIEW_REQUESTED", "HEAD_RETURNED", "RESUBMITTED",
+            "DOCUMENT_CREATE", "SCREENING_REQUESTED", "HEAD_REVIEW_REQUESTED", "HEAD_RETURNED", "RESUBMITTED",
             "HEAD_DIRECTED", "ASSIGN", "DISTRIBUTED", "FORWARD"
         ]);
         assert.equal(await countRows("document_head_reviews", doc.id), 2);
@@ -365,10 +428,10 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
     });
 
     // -------------------- สิทธิ์ --------------------
-    test("สิทธิ์: สั่งการได้เฉพาะ branch_head/admin, ส่งใหม่เฉพาะ officer/admin, คิวเฉพาะ branch_head/admin", async () => {
-        const doc = await register({ is_official: true });
+    test("สิทธิ์: สั่งการได้เฉพาะ branch_head/admin, ส่งใหม่เฉพาะ responsible/admin, คิวเฉพาะ branch_head/admin", async () => {
+        const doc = await registerPending();
         // executive ดูได้อย่างเดียว
-        for (const who of ["officer", "executive", "profA"]) {
+        for (const who of ["officer", "som", "executive", "profA"]) {
             const res = await directTo(who, doc.id, ids.profA);
             assert.equal(res.status, 403, who);
             assert.equal(res.body.code, "FORBIDDEN");
@@ -385,7 +448,7 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
         assert.equal(assignees.status, 200);
         assert.ok(assignees.body.data.some(u => u.id === ids.profA));
         // resubmit เอกสารที่ไม่ได้ถูกส่งกลับ → 409
-        const notReturned = await api("officer", "POST", `/api/documents/${doc.id}/resubmit`, { note: "x" });
+        const notReturned = await api("som", "POST", `/api/documents/${doc.id}/resubmit`, { note: "x" });
         assert.equal(notReturned.status, 409);
         assert.equal(notReturned.body.code, "INVALID_REVIEW_STATE");
     });
@@ -396,8 +459,9 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
             receiving_channel: "EMAIL", is_official: true
         });
         assert.equal(reg.status, 201, JSON.stringify(reg.body));
-        assert.equal(reg.body.review_state, "PENDING");
+        assert.equal(reg.body.review_state, "SCREENING");
         const docId = reg.body.id;
+        assert.equal((await submitHead("admin", docId)).status, 200);
         // admin เองก็แจกจ่ายก่อนสั่งการไม่ได้
         assert.equal((await api("admin", "POST", `/api/documents/${docId}/assign`, { assignee_id: ids.profA })).status, 409);
         assert.ok((await api("admin", "GET", "/api/me/pending-counts")).body.head_pending >= 1);
@@ -434,7 +498,7 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
 
     // -------------------- กดซ้ำ / พร้อมกัน --------------------
     test("กดสั่งการพร้อมกัน 6 ครั้ง (ต่างคำตัดสิน) สำเร็จครั้งเดียว ไม่เกิดแถวซ้ำ", async () => {
-        const doc = await register({ is_official: true });
+        const doc = await registerPending();
         const results = await Promise.all([
             directTo("head", doc.id, ids.profA), directTo("head", doc.id, ids.profB), directTo("head", doc.id, ids.profA),
             api("head", "POST", `/api/documents/${doc.id}/head-review`, { decision: "RETURNED", reason: "a" }),
@@ -450,22 +514,24 @@ describe("#79 integration: ขั้นหัวหน้าสาขา (MySQL 
     });
 
     test("ส่งใหม่พร้อมกัน และแจกจ่ายพร้อมกัน (2 คน) สำเร็จครั้งเดียว", async () => {
-        const doc = await register({ is_official: true });
+        const doc = await registerPending();
         await api("head", "POST", `/api/documents/${doc.id}/head-review`, { decision: "RETURNED", reason: "ไม่ครบ" });
 
         const resubmits = await Promise.all(Array.from({ length: 5 }, (_, i) =>
-            api(i % 2 ? "admin" : "officer", "POST", `/api/documents/${doc.id}/resubmit`, { note: `แก้แล้ว ${i}` })));
+            api(i % 2 ? "admin" : "som", "POST", `/api/documents/${doc.id}/resubmit`, { note: `แก้แล้ว ${i}` })));
         assert.deepEqual(resubmits.map(r => r.status).sort(), [200, 409, 409, 409, 409]);
         assert.equal((await auditEvents(doc.id)).filter(e => e === "RESUBMITTED").length, 1);
 
         assert.equal((await directTo("head", doc.id, ids.profA)).status, 201);
         const distributes = await Promise.all([
-            api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA }),
+            api("som", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA }),
             api("admin", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA }),
-            api("officer", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profA }),
-            api("officer", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA })
+            api("som", "POST", `/api/documents/${doc.id}/forward`, { new_assignee_id: ids.profA }),
+            api("som", "POST", `/api/documents/${doc.id}/assign`, { assignee_id: ids.profA })
         ]);
-        assert.deepEqual(distributes.map(r => r.status).sort(), [200, 409, 409, 409]);
+        // คนที่ช้ากว่า: admin ได้ 409; ผู้รับผิดชอบเรื่องหมดสิทธิ์แจกจ่ายหลัง DONE จึงได้ 403
+        assert.equal(distributes.filter(r => r.status === 200).length, 1);
+        assert.ok(distributes.every(r => [200, 403, 409].includes(r.status)), distributes.map(r => r.status).join(","));
         assert.equal(await countRows("document_assignments", doc.id), 1);
         assert.equal((await auditEvents(doc.id)).filter(e => e === "DISTRIBUTED").length, 1);
         const [[state]] = await testPool.query("SELECT review_state, assignee_id FROM documents WHERE id = ?", [doc.id]);

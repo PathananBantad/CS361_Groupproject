@@ -97,9 +97,12 @@
                 </button>
             </div>
 
-            <!-- #79 หนังสือราชการ: สารบรรณ/admin เห็นว่าเรื่องไหนอยู่ขั้นหัวหน้าสาขา -->
+            <!-- #79 หนังสือราชการ: สารบรรณ/ผู้รับผิดชอบเรื่อง/admin เห็นว่าเรื่องไหนอยู่ขั้นหัวหน้าสาขา -->
             <div class="review-filters" id="reviewFilters" role="group" aria-label="กรองหนังสือราชการตามขั้นหัวหน้าสาขา" hidden>
                 <span class="review-filters-label">หนังสือราชการ</span>
+                <button class="review-filter review-pending" data-filter="review:SCREENING" type="button">
+                    รอผู้รับผิดชอบส่งหัวหน้า <span class="review-count" data-review-count="SCREENING">0</span>
+                </button>
                 <button class="review-filter review-pending" data-filter="review:PENDING" type="button">
                     รอหัวหน้าพิจารณา <span class="review-count" data-review-count="PENDING">0</span>
                 </button>

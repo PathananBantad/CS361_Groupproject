@@ -33,8 +33,10 @@ const ACTION_ROLES = Object.freeze({
     share: ["document_officer", "admin", "faculty_staff", "responsible_person"],
     // #79 หัวหน้าสาขาพิจารณาหนังสือราชการ (สั่งการ / ส่งกลับ) — admin ทำแทนได้ (admin มีสิทธิ์ทุกอย่าง)
     head_review: ["branch_head", "admin"],
-    // #79 สารบรรณส่งหนังสือราชการที่ถูกส่งกลับให้หัวหน้าพิจารณาใหม่
-    resubmit: ["document_officer", "admin"]
+    // ผู้รับผิดชอบเรื่องส่งหนังสือราชการที่ลงทะเบียนใหม่ให้หัวหน้าสาขา
+    submit_head: ["responsible_person", "admin"],
+    // #79 ผู้รับผิดชอบเรื่องส่งหนังสือราชการที่ถูกส่งกลับให้หัวหน้าพิจารณาใหม่
+    resubmit: ["responsible_person", "admin"]
 });
 
 function mapCognitoGroupsToRoles(groups) {
@@ -104,6 +106,10 @@ function requireAction(action) {
     };
 }
 
+function isOfficialDocument(document) {
+    return Number(document.is_official || 0) === 1 || document.is_official === true;
+}
+
 function canAccessDocument({ roles, userId, document, action = "read", previousAssignee = false, forwardedByViewer = false }) {
     const normalized = normalizeRoles(roles);
 
@@ -117,18 +123,27 @@ function canAccessDocument({ roles, userId, document, action = "read", previousA
     // faculty_staff/responsible_person เห็นเฉพาะเอกสารที่เป็น Current หรือ Previous Assignee
     if (action === "read") {
         if (normalized.some(role => ["admin", "document_officer", "executive"].includes(role))) return true;
-        // #79 หัวหน้าสาขาอ่านหนังสือราชการได้ทุกฉบับ (คิวพิจารณาและประวัติ) และเอกสารที่ตนเป็นผู้รับ
-        if (normalized.includes("branch_head") &&
-            (Number(document.is_official || 0) === 1 || document.is_official === true || currentAssignee)) return true;
+        // ผู้รับผิดชอบเรื่องอ่านหนังสือราชการได้ทุกฉบับ (ต้นทางและปลายทางของขั้นหัวหน้าสาขา)
+        if (normalized.includes("responsible_person") && isOfficialDocument(document)) return true;
+        // #79 หัวหน้าสาขาอ่านหนังสือราชการที่ผู้รับผิดชอบเรื่องส่งมาแล้ว และเอกสารที่ตนเป็นผู้รับ
+        if (normalized.includes("branch_head") && isOfficialDocument(document) &&
+            document.review_state !== "SCREENING") return true;
         return currentAssignee || previousAssignee;
     }
 
     if (!canPerformAction(normalized, action)) return false;
 
-    // head_review / resubmit: role ถูกกรองจาก ACTION_ROLES แล้ว ใช้ได้กับหนังสือราชการเท่านั้น
-    // (สถานะ PENDING / RETURNED ตรวจใน route ภายใต้ row lock)
-    if (action === "head_review" || action === "resubmit") {
-        return Number(document.is_official || 0) === 1 || document.is_official === true;
+    // submit_head / head_review / resubmit: role ถูกกรองจาก ACTION_ROLES แล้ว ใช้ได้กับหนังสือราชการเท่านั้น
+    // (สถานะ SCREENING / PENDING / RETURNED ตรวจใน route ภายใต้ row lock)
+    if (["submit_head", "head_review", "resubmit"].includes(action)) {
+        return isOfficialDocument(document);
+    }
+
+    // หนังสือราชการที่ยังไม่แจกจ่าย: แจกจ่ายได้เฉพาะผู้รับผิดชอบเรื่องและ admin
+    // (ต้อง DIRECTED และตรงผู้รับที่หัวหน้าสั่ง ตรวจต่อใน assertOfficialDistribution)
+    if (["assign", "forward"].includes(action) && isOfficialDocument(document) &&
+        document.review_state && document.review_state !== "DONE") {
+        return normalized.some(role => ["responsible_person", "admin"].includes(role));
     }
 
     if (!currentAssignee && !normalized.includes("admin") &&

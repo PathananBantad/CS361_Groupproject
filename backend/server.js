@@ -606,19 +606,23 @@ app.get(
             const userRoles = (req.userRoles || (role ? [role] : [])).map((r) => String(r || "").trim().toLowerCase());
             const canViewAll = userRoles.some((r) => ["admin", "executive", "document_officer"].includes(r));
             if (!canViewAll) {
-                if (userRoles.includes("branch_head")) {
-                    // Branch heads see all official documents and documents currently assigned to them.
-                    sql += ` AND (d.is_official = 1 OR d.assignee_id = ?`;
+                if (userRoles.includes("responsible_person")) {
+                    // ผู้รับผิดชอบเรื่องเห็นหนังสือราชการทุกฉบับ และเอกสารที่เป็น Current หรือ Previous Assignee
+                    sql += ` AND (d.is_official = 1 OR d.assignee_id = ? OR ${PREVIOUS_ASSIGNEE_SQL})`;
+                    params.push(userId, String(userId));
+                } else if (userRoles.includes("branch_head")) {
+                    // Branch heads see official documents already submitted to them and documents currently assigned to them.
+                    sql += ` AND ((d.is_official = 1 AND NOT (d.review_state <=> 'SCREENING')) OR d.assignee_id = ?`;
                     params.push(userId);
                     // Preserve existing staff visibility if the account has an additional staff role.
-                    if (userRoles.some((r) => ["faculty_staff", "responsible_person"].includes(r))) {
+                    if (userRoles.includes("faculty_staff")) {
                         sql += ` OR ${PREVIOUS_ASSIGNEE_SQL}`;
                         params.push(String(userId));
                     }
                     sql += `)`;
                 } else {
                     // ห้ามใช้ owner_id เป็นเกณฑ์กรองสิทธิ์ตาม Permission Matrix V5
-                    // faculty_staff และ responsible_person เห็นเฉพาะเอกสารที่เป็น Current หรือ Previous Assignee
+                    // faculty_staff เห็นเฉพาะเอกสารที่เป็น Current หรือ Previous Assignee
                     sql += ` AND (d.assignee_id = ? OR ${PREVIOUS_ASSIGNEE_SQL})`;
                     params.push(userId, String(userId));
                 }
@@ -853,6 +857,8 @@ app.get(
                     deadline: can("deadline"),
                     share: can("share"),
                     pin: true,
+                    submit_head: can("submit_head") && doc.review_state === "SCREENING",
+                    distribute: can("assign") && doc.review_state === "DIRECTED",
                     head_review: can("head_review") && doc.review_state === "PENDING",
                     resubmit: can("resubmit") && doc.review_state === "RETURNED"
                 },
@@ -935,7 +941,7 @@ async function handleDocumentPin(req, res, pinned) {
         }
 
         const [documents] = await pool.query(
-            "SELECT id, assignee_id, status, is_official FROM documents WHERE id = ?",
+            "SELECT id, assignee_id, status, is_official, review_state FROM documents WHERE id = ?",
             [id]
         );
         if (documents.length === 0) {
@@ -994,7 +1000,7 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
         } = req.body;
         if (req.body.file_key != null) return res.status(400).json({ error: "file_key is assigned by the server during upload" });
 
-        // #79 หนังสือราชการ: เข้าคิวหัวหน้าสาขา (PENDING) และยังไม่มอบหมายใคร
+        // หนังสือราชการ: เข้าคิวผู้รับผิดชอบเรื่อง (SCREENING) ก่อนถึงหัวหน้าสาขา และยังไม่มอบหมายใคร
         const officialInput = parseIsOfficial(req.body.is_official);
         if (officialInput.error) {
             return res.status(400).json({ error: officialInput.error, code: "INVALID_IS_OFFICIAL" });
@@ -1227,7 +1233,7 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                     req.userId,
                     resolvedAssigneeId,
                     isOfficialDocument ? 1 : 0,
-                    isOfficialDocument ? "PENDING" : null
+                    isOfficialDocument ? "SCREENING" : null
                 ]
             );
 
@@ -1267,7 +1273,7 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                     status: status,
                     assignee_id: resolvedAssigneeId,
                     is_official: isOfficialDocument,
-                    review_state: isOfficialDocument ? "PENDING" : null
+                    review_state: isOfficialDocument ? "SCREENING" : null
                 },
                 details: {
                     remarks: sanitizedRemarks || null,
@@ -1283,9 +1289,9 @@ app.post("/api/documents", requireCognitoAuth, loadUserRole, requireAction("regi
                     actorUserId: actor.actorUserId,
                     actorUsername: actor.actorUsername,
                     actorRole: actor.actorRole,
-                    eventType: AUDIT_EVENTS.HEAD_REVIEW_REQUESTED,
+                    eventType: AUDIT_EVENTS.SCREENING_REQUESTED,
                     beforeState: null,
-                    afterState: { review_state: "PENDING" },
+                    afterState: { review_state: "SCREENING" },
                     details: { reference_no: reference_no || newRefNo },
                     ipAddress: actor.ipAddress,
                     connection

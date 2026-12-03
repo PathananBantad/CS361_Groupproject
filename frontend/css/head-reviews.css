@@ -33,13 +33,37 @@
 
 .review-dialog button:disabled { opacity: .6; cursor: wait; }
 .review-dialog {
-    width: min(36rem, calc(100% - 2rem));
+    width: min(80rem, calc(100% - 2rem));
     max-height: calc(100% - 2rem);
     padding: 1.25rem;
     margin: auto;
     border: 1px solid var(--line);
     border-radius: .75rem;
     overflow-wrap: anywhere;
+}
+
+.review-dialog[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr);
+    gap: 1.25rem;
+}
+
+.review-file, .review-body { min-width: 0; }
+.review-file-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.review-file-actions strong { flex: 1 1 10rem; min-width: 0; }
+.review-file-viewport {
+    height: 75vh;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: #f8fafc;
+}
+.review-file-viewport iframe { display: block; width: 100%; height: 100%; border: 0; }
+.review-file-viewport img { display: block; max-width: 100%; margin: auto; }
+
+@media (max-width: 800px) {
+    .review-dialog[open] { grid-template-columns: minmax(0, 1fr); }
+    .review-file-viewport { height: 55vh; }
 }
 
 .review-dialog::backdrop { background: #17273680; }

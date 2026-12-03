@@ -84,9 +84,10 @@
 
     // #79 สรุปขั้นหัวหน้าสาขาของหนังสือราชการ (คำสั่งการ / เหตุผลส่งกลับล่าสุด)
     const REVIEW_STATE_LABELS = {
+        SCREENING: "รอผู้รับผิดชอบเรื่องส่งให้หัวหน้าสาขา",
         PENDING: "รอหัวหน้าสาขาพิจารณา",
         RETURNED: "หัวหน้าสาขาส่งกลับ",
-        DIRECTED: "หัวหน้าสาขาสั่งการแล้ว รอสารบรรณแจกจ่าย",
+        DIRECTED: "หัวหน้าสาขาสั่งการแล้ว รอผู้รับผิดชอบเรื่องแจกจ่าย",
         DONE: "แจกจ่ายตามคำสั่งการแล้ว"
     };
 
@@ -177,7 +178,7 @@
         if (!actionHost) return;
 
         // #79 หนังสือราชการ: แจกจ่ายได้เฉพาะหลังหัวหน้าสั่งการ และให้ผู้รับที่หัวหน้าเลือกเท่านั้น
-        if (official && doc.review_state === "PENDING") {
+        if (official && ["SCREENING", "PENDING"].includes(doc.review_state)) {
             if (doc.permissions?.assign === true) {
                 actionHost.innerHTML = '<section class="assignment-action-panel"><h4>รอหัวหน้าสาขาพิจารณา</h4>' +
                     "<p>หนังสือราชการต้องให้หัวหน้าสาขาสั่งการก่อน จึงจะแจกจ่ายได้</p></section>";

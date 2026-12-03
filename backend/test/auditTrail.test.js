@@ -9,8 +9,8 @@ const {
     verifyAuditTrailAccess
 } = require("../auditTrail");
 
-test("AUDIT_EVENTS มีครบ 14 ประเภทเหตุการณ์ รวมการขอเปิดไฟล์ การมอบหมายใหม่ Share Link และขั้นหัวหน้าสาขา", () => {
-    const headReviewEvents = ["HEAD_REVIEW_REQUESTED", "HEAD_DIRECTED", "HEAD_RETURNED", "RESUBMITTED", "DISTRIBUTED"];
+test("AUDIT_EVENTS มีครบ 15 ประเภทเหตุการณ์ รวมการขอเปิดไฟล์ การมอบหมายใหม่ Share Link และขั้นหัวหน้าสาขา", () => {
+    const headReviewEvents = ["SCREENING_REQUESTED", "HEAD_REVIEW_REQUESTED", "HEAD_DIRECTED", "HEAD_RETURNED", "RESUBMITTED", "DISTRIBUTED"];
     assert.deepEqual(
         Object.keys(AUDIT_EVENTS).sort(),
         ["ASSIGN", "DOCUMENT_CREATE", "DOCUMENT_FILE_ACCESS", "FORWARD", "REASSIGN", "STATUS_CHANGE",

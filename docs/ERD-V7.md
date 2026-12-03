@@ -54,7 +54,7 @@ erDiagram
         INT assignee_id
         INT owner_id
         TINYINT is_official "V7 default 0"
-        ENUM review_state "V7 NULL|PENDING|DIRECTED|RETURNED|DONE"
+        ENUM review_state "V7 NULL|PENDING|DIRECTED|RETURNED|DONE|SCREENING(V8)"
         TIMESTAMP created_at "V7 index"
     }
     document_assignments {
@@ -122,7 +122,7 @@ RDS (MySQL 8.4.11) ใช้ `sql_mode = IGNORE_SPACE,NO_ENGINE_SUBSTITUTION` �
 | Constraint | เงื่อนไข |
 |---|---|
 | `chk_doc_is_official` | `is_official IN (0, 1)` |
-| `chk_doc_review_state` | `review_state IS NULL OR review_state IN ('PENDING','DIRECTED','RETURNED','DONE')` |
+| `chk_doc_review_state` | `review_state IS NULL OR review_state IN ('PENDING','DIRECTED','RETURNED','DONE','SCREENING')` (V8 เพิ่ม `SCREENING`) |
 | `chk_head_review_decision` | `decision IN ('DIRECTED','RETURNED')` |
 | `chk_share_expiry` | `expires_at > created_at` (กันลิงก์ที่ไม่ใส่วันหมดอายุ) |
 

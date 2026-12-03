@@ -204,9 +204,10 @@ Error: `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`
 ### Flow
 
 ```
-ลงทะเบียน is_official=true ──► PENDING ──(หัวหน้าสั่งการ)──► DIRECTED ──(สารบรรณแจกจ่าย/assign)──► DONE
-                                  ▲   └──(หัวหน้าส่งกลับ)──► RETURNED
-                                  └────────(สารบรรณส่งใหม่)───────┘
+ลงทะเบียน is_official=true ──► SCREENING ──(ผู้รับผิดชอบเรื่องส่งหัวหน้า)──► PENDING
+PENDING ──(หัวหน้าสั่งการ)──► DIRECTED ──(ผู้รับผิดชอบเรื่องแจกจ่าย/assign)──► DONE
+   ▲   └──(หัวหน้าส่งกลับ)──► RETURNED
+   └──(ผู้รับผิดชอบเรื่องส่งใหม่)──┘
 ```
 - เอกสารที่ `is_official = false` มี `review_state = NULL` และทำงานแบบเดิมทุกอย่าง
 - ทุกครั้งที่หัวหน้าสั่งการหรือส่งกลับ ให้ INSERT แถวใน `document_head_reviews` (append-only) แล้วอัปเดต `documents.review_state`
@@ -216,19 +217,22 @@ Error: `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`
 
 | Event | เกิดเมื่อ | `details` |
 |---|---|---|
-| `HEAD_REVIEW_REQUESTED` | ลงทะเบียนด้วย `is_official = true` | `reference_no` |
+| `SCREENING_REQUESTED` | ลงทะเบียนด้วย `is_official = true` | `reference_no` |
+| `HEAD_REVIEW_REQUESTED` | ผู้รับผิดชอบเรื่องส่งให้หัวหน้าสาขา | `reference_no`, `note` |
 | `HEAD_DIRECTED` | หัวหน้าสั่งการ | `head_review_id`, `assignee_id`, `assignee_name`, `note` |
 | `HEAD_RETURNED` | หัวหน้าส่งกลับ | `head_review_id`, `reason` |
-| `RESUBMITTED` | สารบรรณส่งใหม่ | `note` (แก้อะไร), `returned_head_review_id`, `returned_reason` |
+| `RESUBMITTED` | ผู้รับผิดชอบเรื่องส่งใหม่ | `note` (แก้อะไร), `returned_head_review_id`, `returned_reason` |
 | `DISTRIBUTED` | แจกจ่ายตามคำสั่งการสำเร็จ (บันทึกต่อจาก `ASSIGN`/`REASSIGN`/`FORWARD` ใน transaction เดียวกัน) | `head_review_id`, `assignee_id`, `action_type` |
 
 ### POST `/api/documents` (เพิ่ม field)
 
-Request เพิ่ม `"is_official": true` (optional ค่าเริ่มต้น `false` รับ `1`/`0`, `"true"`/`"false"` ได้ด้วย) ถ้าเป็น `true` จะได้ `review_state = "PENDING"` ทันที, `assignee_id = null` และไม่สร้างแถวใน `document_assignments` (ไม่ใช้ fallback อาจารย์) Response `201` เพิ่ม `is_official` และ `review_state`
+Request เพิ่ม `"is_official": true` (optional ค่าเริ่มต้น `false` รับ `1`/`0`, `"true"`/`"false"` ได้ด้วย) ถ้าเป็น `true` จะได้ `review_state = "SCREENING"` ทันที, `assignee_id = null` และไม่สร้างแถวใน `document_assignments` (ไม่ใช้ fallback อาจารย์) Response `201` เพิ่ม `is_official` และ `review_state`
 
 Error เพิ่ม: `400 INVALID_IS_OFFICIAL` (ค่าไม่ใช่ boolean), `400 HEAD_REVIEW_REQUIRED` (หนังสือราชการที่ส่ง `assignee_id` / `assignee_name` มาด้วย หรือ `status` ไม่ใช่ `Received`) frontend ต้องไม่ส่งช่องผู้รับมอบหมายเมื่อเลือกหนังสือราชการ
 
 ### กติกา 409 ตอนแจกจ่าย
+
+ก่อน `DONE` เฉพาะ `responsible_person` และ `admin` แจกจ่ายได้ role อื่น (รวม `document_officer`) ได้ `403`
 
 `POST /api/documents/:id/assign` และ `POST /api/documents/:id/forward` กับเอกสารที่ `is_official = true` ทำได้เฉพาะตอน `review_state = "DIRECTED"` ถ้าอยู่สถานะอื่นได้:
 ```json
@@ -295,9 +299,15 @@ Response `201`:
 
 Error: `400 INVALID_DECISION` (decision ผิด / ไม่ส่ง `assignee_id` ตอน DIRECTED / ไม่ส่ง `reason` ตอน RETURNED), `400 INVALID_ASSIGNEE` (ผู้รับไม่มีอยู่ ถูกปิดใช้งาน หรือ role รับมอบหมายไม่ได้), `400 INVALID_NOTE` (`note` ไม่ใช่ข้อความหรือยาวเกิน), `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`, `409 INVALID_REVIEW_STATE` (รวมเอกสารทั่วไป และกดซ้ำ) body ของ 409 มี `review_state` ปัจจุบัน
 
+### POST `/api/documents/:id/submit-head`
+
+สิทธิ์: `responsible_person`, `admin` · ต้องอยู่สถานะ `SCREENING` (ถ้าไม่ใช่ได้ `409 INVALID_REVIEW_STATE`) หัวหน้าสาขายังไม่เห็นเอกสารจนกว่าจะเรียก endpoint นี้
+
+Request: `{ "note": "..." }` (optional ไม่เกิน 2000 ตัวอักษร) · Response `200 { "document_id": 660070, "reference_no": "DOC-20261122-0003", "review_state": "PENDING" }`
+
 ### POST `/api/documents/:id/resubmit`
 
-สิทธิ์: `document_officer`, `admin` · ต้องอยู่สถานะ `RETURNED` (ถ้าไม่ใช่ได้ `409 INVALID_REVIEW_STATE`)
+สิทธิ์: `responsible_person`, `admin` · ต้องอยู่สถานะ `RETURNED` (ถ้าไม่ใช่ได้ `409 INVALID_REVIEW_STATE`)
 
 Request: `{ "note": "แนบเอกสารเพิ่มแล้ว" }` (**บังคับ** ไม่ว่าง ไม่เกิน 2000 ตัวอักษร = แก้อะไรไปบ้าง บันทึกใน Audit `RESUBMITTED`) · Response `200 { "document_id": 660070, "reference_no": "DOC-20261122-0003", "review_state": "PENDING" }` (`reference_no` เดิม)
 
@@ -308,15 +318,16 @@ Error: `400 INVALID_NOTE`, `403 FORBIDDEN`, `404 DOCUMENT_NOT_FOUND`, `409 INVAL
 ใช้แสดงตัวเลขบนเมนู ทุก role ที่ login เรียกได้ key ที่ role นั้นไม่เกี่ยวข้องให้ส่งเป็น `0` (ห้ามละ key ออก)
 
 ```json
-{ "inbox_new": 3, "head_pending": 0, "to_distribute": 2, "returned": 1 }
+{ "inbox_new": 3, "head_pending": 0, "to_submit": 1, "to_distribute": 2, "returned": 1 }
 ```
 
 | Key | นับอะไร |
 |---|---|
 | `inbox_new` | เอกสารที่ผู้ดูเป็นผู้รับปัจจุบันและ `is_new = true` |
 | `head_pending` | (`branch_head`) เอกสาร `review_state = "PENDING"` (รอพิจารณา) |
-| `to_distribute` | (`document_officer`, `admin`) เอกสาร `review_state = "DIRECTED"` (หัวหน้าสั่งการแล้ว รอแจกจ่าย) |
-| `returned` | (`document_officer`, `admin`) เอกสาร `review_state = "RETURNED"` (ถูกส่งกลับ) |
+| `to_submit` | (`responsible_person`, `admin`) เอกสาร `review_state = "SCREENING"` (รอส่งหัวหน้า) |
+| `to_distribute` | (`responsible_person`, `admin`) เอกสาร `review_state = "DIRECTED"` (หัวหน้าสั่งการแล้ว รอแจกจ่าย) |
+| `returned` | (`responsible_person`, `admin`) เอกสาร `review_state = "RETURNED"` (ถูกส่งกลับ) |
 
 ### `head_review` object (ใช้ร่วมใน list / detail / head queue)
 

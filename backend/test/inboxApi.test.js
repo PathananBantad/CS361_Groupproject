@@ -102,7 +102,7 @@ function handle(sql, params = [], state) {
     if (/creator_username/.test(s) && /WHERE d\.id = \?/.test(s)) {
         return [db.documents.filter(d => d.id === Number(params[0])).map(d => ({ ...d }))];
     }
-    if (/^ ?SELECT id, assignee_id, status, is_official FROM documents WHERE id = \?/.test(s)) {
+    if (/^ ?SELECT id, assignee_id, status, is_official, review_state FROM documents WHERE id = \?/.test(s)) {
         return [db.documents.filter(d => d.id === Number(params[0])).map(({ id, assignee_id, status, is_official = 0 }) => ({ id, assignee_id, status, is_official }))];
     }
     if (/^ ?SELECT 1 AS pinned FROM document_pins WHERE user_id = \? AND document_id = \?/.test(s)) {

@@ -1,16 +1,17 @@
 // =====================================================
 // #79 ขั้นหัวหน้าสาขาสำหรับหนังสือราชการ (ADR #71, สเปก docs/api-v7.md)
 // -----------------------------------------------------
-// ลงทะเบียน is_official=1 ──► PENDING ──(หัวหน้าสั่งการ)──► DIRECTED ──(สารบรรณแจกจ่าย)──► DONE
-//                              ▲   └──(หัวหน้าส่งกลับ)──► RETURNED
-//                              └──────(สารบรรณส่งใหม่)───────┘
+// ลงทะเบียน is_official=1 ──► SCREENING ──(ผู้รับผิดชอบเรื่องส่งหัวหน้า)──► PENDING
+// PENDING ──(หัวหน้าสั่งการ)──► DIRECTED ──(ผู้รับผิดชอบเรื่องแจกจ่าย)──► DONE
+//    ▲   └──(หัวหน้าส่งกลับ)──► RETURNED
+//    └──(ผู้รับผิดชอบเรื่องส่งใหม่)──┘
 // - เอกสารทั่วไป (is_official=0) review_state = NULL และไม่ผ่านโมดูลนี้
 // - ทุกการเปลี่ยนสถานะทำใน transaction เดียว + ล็อกแถวเอกสาร (SELECT ... FOR UPDATE)
 //   แล้ว UPDATE แบบมีเงื่อนไขสถานะเดิมอีกชั้น: กดซ้ำ / 2 คนพร้อมกัน คนที่สองได้ 409 ไม่เกิดแถวซ้ำ
 // - เลขอ้างอิงเดิมตลอด: ส่งกลับ/ส่งใหม่เปลี่ยนแค่ review_state ของแถวเอกสารเดิม
 // =====================================================
 const express = require("express");
-const { REVIEW_STATES } = require("./database/migrations/v7");
+const { REVIEW_STATES } = require("./database/migrations/v7.2");
 
 const TEXT_MAX_LENGTH = 2000;
 
@@ -374,7 +375,55 @@ function createHeadReviewRouter({
             }
         });
 
-    // ---------- สารบรรณส่งให้หัวหน้าพิจารณาใหม่ (เลขอ้างอิงเดิม) ----------
+    // ---------- ผู้รับผิดชอบเรื่องส่งหนังสือราชการใหม่ให้หัวหน้าสาขา ----------
+    router.post("/api/documents/:id/submit-head", requireAuth, loadUserRole, requireAction("submit_head"),
+        async (req, res) => {
+            const documentId = parsePositiveInt(req.params.id);
+            if (!documentId) {
+                return res.status(400).json({ error: "รหัสเอกสารไม่ถูกต้อง", code: "INVALID_DOCUMENT_ID" });
+            }
+            const cleanNote = cleanText(req.body?.note);
+            if (cleanNote.error) {
+                return res.status(400).json({ error: `note ${cleanNote.error}`, code: "INVALID_NOTE" });
+            }
+
+            const actor = extractServerActor(req);
+            try {
+                const document = await inTransaction(async connection => {
+                    const doc = await lockOfficialDocument(connection, req, documentId, "submit_head", "SCREENING");
+                    const [update] = await connection.query(
+                        "UPDATE documents SET review_state = 'PENDING' WHERE id = ? AND review_state = 'SCREENING'",
+                        [documentId]
+                    );
+                    if (Number(update.affectedRows) !== 1) {
+                        throw new HeadReviewError(409, "INVALID_REVIEW_STATE", "เอกสารนี้ไม่อยู่ในสถานะ SCREENING");
+                    }
+                    await recordAuditEvent({
+                        documentId,
+                        actorUserId: actor.actorUserId,
+                        actorUsername: actor.actorUsername,
+                        actorRole: actor.actorRole,
+                        eventType: AUDIT_EVENTS.HEAD_REVIEW_REQUESTED,
+                        beforeState: { review_state: "SCREENING" },
+                        afterState: { review_state: "PENDING" },
+                        details: { reference_no: doc.reference_no, note: cleanNote.value },
+                        ipAddress: actor.ipAddress,
+                        connection
+                    });
+                    return doc;
+                });
+
+                return res.json({
+                    document_id: documentId,
+                    reference_no: document.reference_no,
+                    review_state: "PENDING"
+                });
+            } catch (error) {
+                return handleError(res, error, "Submit to head");
+            }
+        });
+
+    // ---------- ผู้รับผิดชอบเรื่องส่งให้หัวหน้าพิจารณาใหม่ (เลขอ้างอิงเดิม) ----------
     router.post("/api/documents/:id/resubmit", requireAuth, loadUserRole, requireAction("resubmit"),
         async (req, res) => {
             const documentId = parsePositiveInt(req.params.id);
@@ -441,7 +490,7 @@ function createHeadReviewRouter({
         try {
             const roles = rolesOf(req);
             const isHead = roles.some(r => ["branch_head", "admin"].includes(r));
-            const isRegistrar = roles.some(r => ["document_officer", "admin"].includes(r));
+            const isResponsible = roles.some(r => ["responsible_person", "admin"].includes(r));
 
             const [[inbox]] = await pool.query(
                 `SELECT COUNT(*) AS cnt
@@ -454,18 +503,20 @@ function createHeadReviewRouter({
                 [String(req.userId), req.userId]
             );
 
-            const counts = { inbox_new: Number(inbox?.cnt || 0), head_pending: 0, to_distribute: 0, returned: 0 };
-            if (isHead || isRegistrar) {
+            const counts = { inbox_new: Number(inbox?.cnt || 0), head_pending: 0, to_submit: 0, to_distribute: 0, returned: 0 };
+            if (isHead || isResponsible) {
                 const [[review]] = await pool.query(
                     `SELECT
+                        COALESCE(SUM(review_state = 'SCREENING'), 0) AS screening,
                         COALESCE(SUM(review_state = 'PENDING'), 0) AS pending,
                         COALESCE(SUM(review_state = 'DIRECTED'), 0) AS directed,
                         COALESCE(SUM(review_state = 'RETURNED'), 0) AS returned
                      FROM documents
-                     WHERE is_official = 1 AND review_state IN ('PENDING', 'DIRECTED', 'RETURNED')`
+                     WHERE is_official = 1 AND review_state IN ('SCREENING', 'PENDING', 'DIRECTED', 'RETURNED')`
                 );
                 if (isHead) counts.head_pending = Number(review?.pending || 0);
-                if (isRegistrar) {
+                if (isResponsible) {
+                    counts.to_submit = Number(review?.screening || 0);
                     counts.to_distribute = Number(review?.directed || 0);
                     counts.returned = Number(review?.returned || 0);
                 }

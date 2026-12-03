@@ -104,6 +104,16 @@
     </main>
 
     <dialog class="review-dialog" id="headReviewDialog" aria-labelledby="headReviewSubject">
+        <section class="review-file" aria-label="เอกสารฉบับเต็ม">
+            <div class="review-file-actions">
+                <strong id="headFileName">เอกสารฉบับเต็ม</strong>
+                <button id="headFileOpen" type="button" hidden>เปิดแท็บใหม่</button>
+                <button id="headFileDownload" type="button" hidden>ดาวน์โหลด</button>
+            </div>
+            <p id="headFileStatus" role="status"></p>
+            <div id="headFileViewport" class="review-file-viewport" hidden></div>
+        </section>
+        <div class="review-body">
         <h2 id="headReviewSubject"></h2>
         <p id="headReviewDetails"></p>
         <p id="headReviewDecision"></p>
@@ -113,7 +123,7 @@
             </label>
             <small id="headRecipientStatus"></small>
             <label>หมายเหตุ<textarea id="headNote" rows="2"></textarea></label>
-            <button type="submit">ส่งให้สารบรรณแจกจ่าย</button>
+            <button type="submit">ส่งให้ผู้รับผิดชอบเรื่องแจกจ่าย</button>
         </form>
         <form id="headReturnForm" hidden>
             <label>เหตุผลที่ส่งกลับ<textarea id="headReason" rows="2" required></textarea></label>
@@ -121,6 +131,7 @@
         </form>
         <p id="headActionStatus" role="status"></p>
         <button id="headClose" type="button">ปิด</button>
+        </div>
     </dialog>
 
     <script src="https://cdn.jsdelivr.net/npm/amazon-cognito-identity-js@6.3.18/dist/amazon-cognito-identity.min.js"></script>
