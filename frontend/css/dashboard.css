@@ -731,21 +731,6 @@
 .deadline-label { display: block; margin-top: 6px; color: #68565b; }
 .deadline-overdue { color: #a15b00; font-weight: 700; }
 
-.inbox-sort:not([hidden]) {
-    display: inline-flex;
-    align-items: center;
-    gap: .5rem;
-    flex-wrap: wrap;
-}
-
-.inbox-sort select {
-    font: inherit;
-    padding: .4rem .65rem;
-    border: 1px solid #d9c6cb;
-    border-radius: .5rem;
-    background: #fff;
-}
-
 .inbox-new-badge:not([hidden]) {
     display: inline-block;
     padding: .12rem .48rem;
@@ -810,7 +795,11 @@
 .review-badge.review-pending { background: #fef3c7; }
 .review-badge.review-directed { background: #dbeafe; }
 .review-badge.review-returned { background: #fee2e2; }
-.review-badge.review-done { background: #dcfce7; }
+.review-badge.review-done {
+    display: flex;
+    width: fit-content;
+    background: #dcfce7;
+}
 
 .review-detail {
     display: block;

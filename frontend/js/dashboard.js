@@ -1,5 +1,4 @@
 const inbox = window.DocuFlowInbox;
-const inboxSort = document.getElementById("inboxSort");
 const inboxNewCount = document.getElementById("inboxNewCount");
 
 /* =====================================================
@@ -145,7 +144,7 @@ function updateRoleUI() {
 ===================================================== */
 async function fetchDocuments() {
     const params = new URLSearchParams();
-    if (!document.getElementById("inboxSortControl").hidden) params.set("sort", inboxSort.value);
+    if (["faculty_staff", "responsible_person"].includes(currentRole)) params.set("sort", "priority");
     if (inboxGroupFilter === "action" || inboxGroupFilter === "info") params.set("group", inboxGroupFilter);
     if (inboxGroupFilter === "pinned") params.set("pinned", "1");
 
@@ -511,8 +510,8 @@ function render() {
         });
     }
 
-    if (!sortKey && !document.getElementById("inboxSortControl").hidden) {
-        result.sort(inboxSort.value === "priority" ? inbox.compareByPriority : inbox.compareByDeadline);
+    if (!sortKey && ["faculty_staff", "responsible_person"].includes(currentRole)) {
+        result.sort(inbox.compareByPriority);
     }
 
     renderTable(result, today);
@@ -835,11 +834,6 @@ if (globalSearch) {
 }
 
 typeFilter.addEventListener("change", render);
-inboxSort.addEventListener("change", () => {
-    sortKey = null;
-    sortDirection = 1;
-    render();
-});
 const urgencyButtons = urgencyFilter.querySelectorAll("[data-urgency]");
 urgencyButtons.forEach(button => {
     button.addEventListener("click", () => {
@@ -922,7 +916,6 @@ function initializeDashboard() {
         document.getElementById("headReviewNav").hidden = false;
     }
     if (["branch_head", "responsible_person", "admin"].includes(savedRole)) void loadHeadPendingCount();
-    document.getElementById("inboxSortControl").hidden = !["faculty_staff", "responsible_person"].includes(savedRole);
     currentUsername = savedUser || "-";
     const inboxGroupKey = `docuflow_inbox_group:${currentRole}:${(currentUsername || "").trim().toLowerCase()}`;
     const savedInboxGroup = localStorage.getItem(inboxGroupKey);
