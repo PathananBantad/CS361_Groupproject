@@ -156,6 +156,11 @@ export default function () {
     totalOpenMs = response.timings.duration;
     if (scenario !== "inbox") streamingLatency.add(response.timings.duration, metricTags);
   }
+  
+  if (response.status !== 200) {
+  console.log(`API ERROR STATUS: ${response.status}`);
+  console.log(`API ERROR BODY: ${String(response.body).slice(0, 500)}`);
+}
 
   const successful = check(response, {
     "status is 200": res => res.status === 200,

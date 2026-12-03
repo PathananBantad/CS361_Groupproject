@@ -1,44 +1,44 @@
-# DocuFlow V7 Architecture
+# สถาปัตยกรรม DocuFlow V7
 
-Diagram: [PNG export](architecture-v7.png) · editable [draw.io source](architecture-v7.drawio) · [SVG source/export](architecture-v7.svg)
+ไฟล์ภาพสำหรับรายงานฉบับสมบูรณ์และการนำเสนอ:
 
-The diagram follows the checked-in CloudFormation template and backend/API specifications. The V5 template deploys Amplify separately, a public Lambda Function URL, a Lambda function in supplied private subnets, an existing or optionally created S3 document bucket, and an existing Cognito User Pool. Lambda connects to the externally managed RDS MySQL instance. Cognito access tokens are validated by the backend. The Lambda application contains the Share Link and Branch Head Review routes; share-link tokens are stored as hashes, and authorized users receive short-lived S3 pre-signed URLs. GitHub Actions runs CI on pushes/PRs and has a manual environment-scoped CloudFormation/Lambda deployment workflow.
+- [แผนภาพ PNG](architecture-v7.png)
+- [ไฟล์ต้นฉบับ draw.io ที่แก้ไขได้](architecture-v7.drawio)
 
-**Deployment gap:** the backend can read a database secret when `DB_SECRET_ARN` is configured, but the current CloudFormation template does not provision or wire that integration. It also does not provision NAT Gateway or VPC endpoints. Database/session/TU secrets are otherwise configured as Lambda environment parameters; the Lambda needs an egress path for Cognito/TU APIs. The diagram marks Secrets Manager as an unconfigured capability, not a deployed resource. It marks network egress as externally supplied; do not present NAT/endpoint topology as deployed without verification.
+## ขอบเขตของหลักฐาน
 
-```mermaid
-flowchart LR
-  User[User browser]
-  Amplify[AWS Amplify\nStatic frontend]
-  Cognito[Amazon Cognito\nUser Pool / access token]
-  URL[Lambda Function URL\nPublic HTTPS endpoint]
-  Lambda[AWS Lambda\nNode.js API in VPC\nShare Link + Branch Head Review]
-  RDS[(Amazon RDS\nMySQL, external instance)]
-  S3[(Amazon S3\nPrivate document bucket)]
-  Secrets[Secrets Manager\nBackend capability only; not wired by template]
-  NAT[NAT / VPC egress\nNetwork dependency, externally managed]
-  Pipeline[GitHub Actions\nCI + manual deploy\nCloudFormation + Lambda package]
-  Cfn[AWS CloudFormation\nLambda / IAM / Function URL\nOptional new S3 bucket]
+แผนภาพนี้อธิบายรูปแบบการ Deploy ตามหลักฐานจาก source code, template, คู่มือ Deploy และ workflow ใน branch `main` ไม่ได้ยืนยันว่าบัญชี AWS ปัจจุบันมี resource เหล่านั้นตรงตามภาพทุกประการ ใน repository ระบุว่าการตรวจ AWS แบบ read-only ก่อนหน้านี้ยังยืนยัน account identity, เจ้าของ stack, การตั้งค่า bucket, VPC config ของ Lambda และ Cognito triggers ไม่ได้ เจ้าของระบบต้องตรวจสถานะที่ Deploy จริงก่อนใช้แผนภาพนี้เป็นรายการ resource ที่กำลังทำงานอยู่
 
-  User -->|HTTPS| Amplify
-  Amplify -->|Sign in| Cognito
-  Cognito -->|Access token| Amplify
-  Amplify -->|Bearer API request| URL
-  URL --> Lambda
-  Lambda -->|Validate token / user lookup| Cognito
-  Lambda -->|Metadata, workflow, audit| RDS
-  Lambda -->|Authorize then presign| S3
-  Amplify -->|Upload/download via short-lived pre-signed URL| S3
-  Lambda -.->|Future managed secret retrieval| Secrets
-  Lambda -->|Outbound API calls| NAT
-  Pipeline -->|Validate / package / deploy| Cfn
-  Cfn -->|Provision / update| Lambda
-  Cfn -.->|Optional bucket mode| S3
-```
+## รูปแบบการทำงานตาม repository
 
-## Data and security boundaries
+- AWS Amplify ใช้โฮสต์ frontend แบบ static โดย `amplify.yml` สร้างการตั้งค่า environment ฝั่ง frontend จาก build variables ของ Amplify
+- Frontend เรียก AWS Lambda Function URL โดยตรง CloudFormation กำหนด `AuthType: NONE` และอนุญาตการ invoke แบบ public จึงเป็น endpoint ที่เปิดรับการเชื่อมต่อในระดับ transport ส่วน route ที่ต้องยืนยันตัวตนจะตรวจ Cognito access-token JWT และตรวจ role/สิทธิ์ต่อเอกสารใน Lambda
+- Cognito User Pool และ app client ถูกจัดการแยกจาก application stack ใน repository มี identity template แยก แต่ deployment script ไม่ได้ Deploy template นี้
+- Lambda ของแอปเชื่อมต่อกับ Amazon RDS for MySQL ที่จัดการแยก โดยใช้ TLS บน port 3306 คู่มือ Deploy อธิบาย profile ที่ Lambda อยู่นอก VPC และ RDS เปิดให้เข้าถึงจากภายนอก ส่วน database template แบบ standalone สร้าง RDS ที่เข้าถึงได้จากภายนอก พร้อม VPC security group ซึ่งกำหนด CIDR ขาเข้าเป็น parameter (ค่าเริ่มต้น `0.0.0.0/0`) ต้องตรวจ security group ที่ Deploy จริงก่อนสรุปการตั้งค่า
+- การต่อ Lambda เข้า VPC เป็นตัวเลือก โดยต้องระบุ subnet ID อย่างน้อย 2 รายการ และ security group ID อย่างน้อย 1 รายการ application CloudFormation stack รับ ID เหล่านี้เป็นค่า parameter แต่ไม่ได้สร้าง VPC, subnet, route, NAT หรือ security group ของ Lambda
+- Amazon S3 จัดเก็บ bytes ของไฟล์เอกสาร ค่าเริ่มต้น `DocumentBucketMode=Existing` หมายถึง template ไม่จัดการ policy หรือ CORS ของ bucket ภายนอก หากเลือก `Create` template จะสร้าง bucket แบบ private พร้อมบล็อก public access เปิด encryption และ versioning รวมถึงตั้งค่า CORS
+- Backend ตรวจสิทธิ์ก่อนส่ง S3 pre-signed URL ที่มีอายุสั้น จากนั้น browser รับส่ง bytes ของไฟล์กับ S3 โดยตรง Share Link Token ใช้อนุญาตให้อ่านเอกสารเดียวผ่าน API และเป็นคนละ credential กับ S3 URL ระบบบันทึกเหตุการณ์เปิด Share Link เมื่อยอมรับ token แต่เหตุการณ์นี้เพียงอย่างเดียวไม่ได้ยืนยันว่า S3 ส่งไฟล์ให้ browser สำเร็จ
+- Backend มี code path สำหรับอ่าน credential ของฐานข้อมูลจาก Secrets Manager เมื่อกำหนด `DB_SECRET_ARN` แต่ application CloudFormation template ปัจจุบันไม่มี parameter นี้และไม่ได้ให้สิทธิ์ `secretsmanager:GetSecretValue` อีกทั้ง deployment script ก็ไม่ได้ส่ง ARN ดังกล่าว จึงยังไม่มีหลักฐานว่า Secrets Manager ถูกเชื่อมใช้งานใน application stack ที่ Deploy อยู่ คู่มือ Deploy ปัจจุบันระบุการส่ง DB credentials เป็น Lambda environment parameters
 
-- Browser traffic uses HTTPS. Function URL has public transport access; application authorization is enforced in Lambda using Cognito JWT and document/role checks.
-- File bytes transfer directly between browser and private S3 with short-lived pre-signed URLs after the backend checks authorization. Share-link access is read-only and limited to one document.
-- RDS remains an existing external resource. CloudFormation accepts its connection settings but does not create the database.
-- Lambda subnets, security groups, and egress are supplied by the deployment environment. Exact account, region, routes, and deployed resources require read-only AWS verification before claiming live parity.
+## Infrastructure as Code และ CI/CD
+
+- `.github/workflows/ci.yml` ตรวจ syntax และรัน backend tests เมื่อ push, pull request หรือสั่ง manual dispatch
+- `.github/workflows/deploy.yml` ทำงานเมื่อสั่ง manual `workflow_dispatch` โดยเลือก environment เป็น dev, staging หรือ production จากนั้นรันทดสอบ ตรวจ configuration ขอใช้ AWS role ที่จำกัดตาม environment ผ่าน GitHub OIDC ตรวจ account identity และเรียก `scripts/deploy-aws.js`
+- Deployment script อัปโหลด Lambda package ไปยัง artifact bucket แยกต่างหาก แล้วสร้างหรืออัปเดต application CloudFormation stack โดย stack นี้จัดการ Lambda, execution role (หากไม่ได้ส่ง role มาให้), log group, Function URL/permissions และสร้าง document bucket ใหม่ได้ตามตัวเลือก
+- มี template สำหรับ RDS และ Cognito แยกต่างหาก แต่ `deploy-aws.js` ไม่ได้ Deploy template เหล่านี้ ส่วน Amplify ยังคงถูกจัดการภายนอก
+- แผนภาพแสดงเส้นทางรับส่งไฟล์ตรงจาก S3 ตาม Issue #91 แต่ repository ไม่มีผลวัดที่ยืนยันว่าประสิทธิภาพหรือต้นทุนดีขึ้น Issue #92 ใช้ Lambda-in-VPC/NAT เป็นฐานสำหรับวิเคราะห์ต้นทุน ซึ่งขัดกับ profile ในคู่มือ Deploy ที่ระบุว่า Lambda อยู่นอก VPC ยังไม่มีการยืนยัน network configuration ที่ Deploy จริงหรือการเปลี่ยนแปลงต้นทุน จึงไม่สรุปว่าประหยัดได้จริง
+
+## การตัดสินใจที่เกี่ยวข้อง
+
+- [ADR #71: ขั้นพิจารณาโดยหัวหน้าสาขาสำหรับหนังสือราชการ](adr/ADR-071-branch-head-review.md)
+- [ADR #72: ใช้ Share Link Token แทน Guest access](adr/ADR-072-share-link-token.md)
+
+## รายการที่ต้องตรวจสอบกับระบบจริง
+
+1. ยืนยัน AWS account, region, CloudFormation stack ที่กำลังทำงาน และ Lambda Function URL
+2. ตรวจว่า Lambda มี `VpcConfig` หรือไม่ หากมี ให้บันทึก subnet/security group และเส้นทางออกจาก VPC หากไม่มี ให้ตรวจการเข้าถึง RDS และกฎ inbound ของ security group
+3. ยืนยัน RDS instance, การตั้งค่า TLS, security group และแหล่ง DB secret ว่ามาจาก environment variables หรือ Secrets Manager
+4. ตรวจ document bucket จริง รวมถึง public access block, encryption, CORS และการเก็บ S3 access logs/data events
+5. ยืนยัน Cognito pool/app client และ PostAuthentication trigger โดยห้ามเปลี่ยน trigger configuration ระหว่างตรวจ
+6. ตรวจ branch/build configuration ของ Amplify และ Function URL ที่ถูกใส่ใน frontend config ที่สร้างขึ้น
+7. ขอให้ผู้ดูแล Backend และ DevOps ตรวจทานตามที่ Issue #73 กำหนด

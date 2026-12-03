@@ -131,7 +131,8 @@ V5 มุ่งเน้นการทำให้ Infrastructure และ Dep
 ## V7 Architecture and Decisions
 
 - ![DocuFlow V7 architecture](docs/v7/architecture-v7.png)
-- Editable [draw.io architecture](docs/v7/architecture-v7.drawio) and [SVG diagram](docs/v7/architecture-v7.svg); [architecture notes and Mermaid source](docs/v7/architecture-v7.md).
+- Editable [draw.io architecture](docs/v7/architecture-v7.drawio) and [architecture notes](docs/v7/architecture-v7.md).
+- The diagram reflects repository-backed deployment configuration. AWS live-state review is still required; VPC attachment and Secrets Manager integration are not verified as deployed.
 - [ADR #71: branch-head review for official correspondence](docs/v7/adr/ADR-071-branch-head-review.md).
 - [ADR #72: share-link token instead of Guest access](docs/v7/adr/ADR-072-share-link-token.md).
 - [V6 cost analysis](docs/v6/cost-analysis.md) and [final report contribution draft](docs/v7/final-report-contribution.md).
