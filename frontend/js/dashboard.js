@@ -12,6 +12,7 @@ const tableBody = document.getElementById("documentTableBody");
 const mobileList = document.getElementById("mobileList");
 const globalSearch = document.getElementById("globalSearch");
 const typeFilter = document.getElementById("filterType");
+const reviewFilter = document.getElementById("reviewFilter");
 const urgencyFilter = document.getElementById("filterUrgency");
 const shownCount = document.getElementById("shownCount");
 
@@ -375,7 +376,8 @@ function updateReviewFilterCounts() {
         if (doc.reviewState in counts) counts[doc.reviewState] += 1;
     }
     document.querySelectorAll("[data-review-count]").forEach(element => {
-        element.textContent = counts[element.dataset.reviewCount] ?? 0;
+        const count = counts[element.dataset.reviewCount] ?? 0;
+        element.textContent = `${element.dataset.reviewLabel} (${count})`;
     });
 }
 
@@ -769,6 +771,7 @@ function syncFilterButtons() {
         const filter = button.dataset.filter;
         button.classList.toggle("active", currentFilters.has(filter));
     });
+    reviewFilter.value = [...currentFilters].find(filter => String(filter).startsWith("review:")) || "";
 }
 
 function setFilter(filter) {
@@ -789,6 +792,20 @@ function setFilter(filter) {
     syncFilterButtons();
     render();
 }
+
+reviewFilter.addEventListener("change", () => {
+    for (const filter of currentFilters) {
+        if (String(filter).startsWith("review:")) currentFilters.delete(filter);
+    }
+    if (reviewFilter.value) {
+        currentFilters.delete("all");
+        currentFilters.add(reviewFilter.value);
+    } else if (currentFilters.size === 0) {
+        currentFilters.add("all");
+    }
+    syncFilterButtons();
+    render();
+});
 
 /* =====================================================
    SORTING
@@ -921,7 +938,7 @@ function initializeDashboard() {
     initRoleManagement();
     document.getElementById("executiveReadOnly").hidden = currentRole !== "executive";
     // #79 แถบกรองหนังสือราชการสำหรับสารบรรณ (ติดตาม) ผู้รับผิดชอบเรื่องและ admin (ส่งหัวหน้า / ส่งใหม่ / แจกจ่าย)
-    document.getElementById("reviewFilters").hidden = !["document_officer", "responsible_person", "admin"].includes(currentRole);
+    reviewFilter.hidden = !["document_officer", "responsible_person", "admin"].includes(currentRole);
     mountInboxGroupFilters();
     syncFilterButtons();
     setupSorting();

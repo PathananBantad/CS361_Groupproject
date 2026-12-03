@@ -711,6 +711,18 @@
     cursor: pointer;
 }
 
+#filterType,
+#reviewFilter {
+    box-sizing: border-box;
+    width: 216px;
+}
+
+.review-filter-select {
+    border-color: #d7aeb7;
+    color: var(--wine);
+    background-color: #fff8f8;
+}
+
 .registry-filter-select:focus-visible {
     outline: 2px solid var(--wine);
     outline-offset: 2px;
@@ -776,81 +788,6 @@
 /* =========================
    #79 HEAD REVIEW (หนังสือราชการ)
 ========================= */
-
-.review-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    flex-basis: 100%;
-    min-width: 0;
-}
-
-.review-filters[hidden] {
-    display: none;
-}
-
-.review-filters-label {
-    color: #572435;
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.review-filter {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 14px;
-    border-radius: 20px;
-    border: 1px solid currentColor;
-    background: #ffffff;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: .2s ease;
-}
-
-.review-count {
-    min-width: 20px;
-    padding: 1px 7px;
-    border-radius: 10px;
-    background: currentColor;
-    text-align: center;
-    font-size: 12px;
-}
-
-/* ตัวเลขใช้สีพื้นหลังเดียวกับปุ่ม จึงต้องกลับสีตัวอักษร */
-.review-filter .review-count {
-    color: inherit;
-    background: rgba(0, 0, 0, .08);
-}
-
-.review-filter:hover,
-.review-filter.active {
-    box-shadow: 0 5px 14px rgba(0, 0, 0, .1);
-}
-
-.review-filter {
-    color: var(--wine);
-    border-color: #ddbdb8;
-    background: rgba(255, 249, 243, .72);
-}
-
-.review-filter.active {
-    color: #ffffff;
-    border-color: var(--wine);
-    background: var(--wine);
-}
-
-.review-filter.active .review-count {
-    background: rgba(255, 255, 255, .25);
-}
-
-.review-filter:focus-visible {
-    outline: 2px solid var(--wine);
-    outline-offset: 2px;
-}
-
 .review-pending,
 .review-directed,
 .review-returned,
@@ -882,18 +819,6 @@
     font-size: 11px;
     overflow-wrap: anywhere;
     white-space: normal;
-}
-
-@media (max-width: 760px) {
-    .review-filters {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding-bottom: 4px;
-    }
-
-    .review-filter {
-        flex: 0 0 auto;
-    }
 }
 
 /* เอกสารที่ส่งต่อให้คนอื่นแล้ว */

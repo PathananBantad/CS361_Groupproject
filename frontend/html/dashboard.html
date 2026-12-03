@@ -97,25 +97,6 @@
                 </button>
             </div>
 
-            <!-- #79 หนังสือราชการ: สารบรรณ/ผู้รับผิดชอบเรื่อง/admin เห็นว่าเรื่องไหนอยู่ขั้นหัวหน้าสาขา -->
-            <div class="review-filters" id="reviewFilters" role="group" aria-label="กรองหนังสือราชการตามขั้นหัวหน้าสาขา" hidden>
-                <span class="review-filters-label">หนังสือราชการ</span>
-                <button class="review-filter review-pending" data-filter="review:SCREENING" type="button">
-                    รอผู้รับผิดชอบส่งหัวหน้า <span class="review-count" data-review-count="SCREENING">0</span>
-                </button>
-                <button class="review-filter review-pending" data-filter="review:PENDING" type="button">
-                    รอหัวหน้าพิจารณา <span class="review-count" data-review-count="PENDING">0</span>
-                </button>
-                <button class="review-filter review-directed" data-filter="review:DIRECTED" type="button">
-                    หัวหน้าสั่งการแล้ว · รอแจกจ่าย <span class="review-count" data-review-count="DIRECTED">0</span>
-                </button>
-                <button class="review-filter review-returned" data-filter="review:RETURNED" type="button">
-                    ถูกส่งกลับ · ต้องแก้ไข <span class="review-count" data-review-count="RETURNED">0</span>
-                </button>
-                <button class="review-filter review-done" data-filter="review:DONE" type="button">
-                    แจกจ่ายแล้ว <span class="review-count" data-review-count="DONE">0</span>
-                </button>
-            </div>
             <select id="filterType" class="registry-filter-select" aria-label="กรองตามประเภทเอกสาร">
                 <option value="">ทุกประเภท</option>
                 <option value="ประชาสัมพันธ์">เอกสารประชาสัมพันธ์</option>
@@ -125,6 +106,15 @@
                 <option value="รอการตอบกลับ">เอกสารรอการตอบกลับ</option>
                 <option value="กำหนดการ/การนัดหมาย">เอกสารแจ้งกำหนดการ/การนัดหมาย</option>
                 <option value="รายงานผล">เอกสารรายงานผล</option>
+            </select>
+            <!-- #79 หนังสือราชการ: กรองตามขั้นตอนหัวหน้าสาขา -->
+            <select id="reviewFilter" class="registry-filter-select review-filter-select" aria-label="กรองหนังสือราชการตามขั้นตอน" hidden>
+                <option value="">ทุกขั้นตอนหนังสือราชการ</option>
+                <option value="review:SCREENING" data-review-count="SCREENING" data-review-label="รอผู้รับผิดชอบส่งหัวหน้า">รอผู้รับผิดชอบส่งหัวหน้า (0)</option>
+                <option value="review:PENDING" data-review-count="PENDING" data-review-label="รอหัวหน้าพิจารณา">รอหัวหน้าพิจารณา (0)</option>
+                <option value="review:DIRECTED" data-review-count="DIRECTED" data-review-label="หัวหน้าสั่งการแล้ว · รอแจกจ่าย">หัวหน้าสั่งการแล้ว · รอแจกจ่าย (0)</option>
+                <option value="review:RETURNED" data-review-count="RETURNED" data-review-label="ถูกส่งกลับ · ต้องแก้ไข">ถูกส่งกลับ · ต้องแก้ไข (0)</option>
+                <option value="review:DONE" data-review-count="DONE" data-review-label="แจกจ่ายแล้ว">แจกจ่ายแล้ว (0)</option>
             </select>
             <label id="inboxSortControl" class="inbox-sort" hidden>
                 เรียงตาม
