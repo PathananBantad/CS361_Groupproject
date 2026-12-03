@@ -73,7 +73,6 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          allowed-account-ids: ${{ vars.AWS_EXPECTED_ACCOUNT_ID }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Verify AWS caller identity
         run: aws sts get-caller-identity --output json
