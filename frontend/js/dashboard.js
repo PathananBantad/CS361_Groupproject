@@ -365,7 +365,7 @@ function reviewLabel(doc) {
     } else if (doc.reviewState === "RETURNED" && review?.reason) {
         detail = `เหตุผล: ${review.reason}`;
     }
-    const label = doc.reviewState === "DONE" ? `(${badge.text})` : badge.text;
+    const label = `(${badge.text})`;
     return `<span class="review-badge ${badge.cls}">${escapeHtml(label)}</span>` +
         (detail ? `<small class="review-detail">${escapeHtml(detail)}</small>` : "");
 }

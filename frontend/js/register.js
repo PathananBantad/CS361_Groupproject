@@ -390,6 +390,7 @@ fileInput.addEventListener("change", async () => {
         const fields = await readDocumentFields(file, validation.extension, signal);
         if (signal.aborted) return;
 
+        const warnings = Array.isArray(fields.warnings) ? fields.warnings : [];
         let filled = 0;
         for (const { input, hint } of scanFields) {
             const value = fields[input.id];
@@ -402,9 +403,14 @@ fileInput.addEventListener("change", async () => {
             }
             filled++;
         }
-        if (filled) {
+        if (warnings.length) {
+            const message = warnings.includes("subject")
+                ? "อ่านชื่อเรื่องไม่ครบ กรุณากรอกช่องเรื่องเองก่อนลงทะเบียน"
+                : "อ่านข้อมูลบางช่องไม่ครบ กรุณาตรวจและกรอกเองก่อนลงทะเบียน";
+            scanStatus.textContent = filled ? `กรอกข้อมูลให้แล้ว ${filled} ช่อง ${message}` : message;
+        } else if (filled) {
             scanStatus.textContent = `กรอกข้อมูลให้แล้ว ${filled} ช่อง กรุณาตรวจสอบก่อนลงทะเบียน`;
-        } else if (Object.values(fields).some(Boolean)) {
+        } else if (scanFields.some(({ input }) => fields[input.id])) {
             scanStatus.textContent = "ช่องที่พบข้อมูลมีค่าที่กรอกไว้แล้ว";
         } else {
             scanStatus.textContent = "ไม่พบข้อมูลสำหรับกรอกอัตโนมัติ กรุณากรอกเอง";

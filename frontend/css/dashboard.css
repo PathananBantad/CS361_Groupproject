@@ -728,8 +728,8 @@
     outline-offset: 2px;
 }
 
-.deadline-label { display: block; margin-top: 6px; color: #81172f; font-weight: 500; }
-.deadline-overdue { color: #741326; font-weight: 500; }
+.deadline-label { display: block; margin-top: 6px; color: #81172f; font-weight: 600; }
+.deadline-overdue { color: #741326; font-weight: 600; }
 
 .inbox-new-badge:not([hidden]) {
     display: inline-block;
@@ -781,29 +781,18 @@
 }
 
 .review-badge {
-    display: inline-flex;
-    align-items: center;
-    margin-top: 6px;
-    padding: 4px 10px;
-    border-radius: 14px;
-    border: 1px solid currentColor;
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-.review-badge.review-pending { background: #fef3c7; }
-.review-badge.review-directed { background: #dbeafe; }
-.review-badge.review-returned { background: #fee2e2; }
-.review-badge.review-done {
     display: flex;
     width: fit-content;
+    align-items: center;
+    margin-top: 6px;
     padding: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
     color: #a45466;
+    font-size: 11px;
     font-weight: 500;
+    white-space: nowrap;
 }
 
 .review-detail {

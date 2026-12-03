@@ -1,5 +1,6 @@
 const PDF_JS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38";
 const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist";
+const unreadableGlyphPattern = /[\uFFFD\u25A1\u25AF\u25FB\u25FC]/u;
 const fieldLabels = {
     docNo: "เลขที่หนังสือ|เลขอ้างอิง|เลขที่เอกสาร|เลขที่|ที่|Ref(?:erence)?(?: No\\.?)?",
     subject: "เรื่อง|หัวเรื่อง|Subject",
@@ -48,8 +49,34 @@ const labelPatterns = Object.fromEntries(Object.entries(fieldLabels).map(([key, 
     key, new RegExp(`^(?:${labels})(?:\\s*[:：]\\s*|[ \\t]+|$)`, "iu")
 ]));
 
+function hasUnreadableGlyph(value) {
+    return typeof value === "string" && unreadableGlyphPattern.test(value);
+}
+
+export function mergeDocumentScanFields(pdfFields, ocrFields) {
+    const merged = {};
+    const warnings = [];
+    const keys = new Set([...Object.keys(pdfFields), ...Object.keys(ocrFields)]);
+
+    for (const key of keys) {
+        const pdfValue = pdfFields[key];
+        const ocrValue = ocrFields[key];
+        if (pdfValue && !hasUnreadableGlyph(pdfValue)) {
+            merged[key] = pdfValue;
+        } else if (ocrValue && !hasUnreadableGlyph(ocrValue)) {
+            merged[key] = ocrValue;
+        } else if (pdfValue || ocrValue) {
+            warnings.push(key);
+        }
+    }
+
+    if (warnings.length) merged.warnings = warnings;
+    return merged;
+}
+
 export function extractDocumentFields(text) {
-    const lines = text.normalize("NFC").replace(/[\u200b-\u200d\ufeff]/g, "")
+    // Some PDF fonts map mai thanthakhat to a private-use glyph instead of Unicode.
+    const lines = text.replace(/\uF884/gu, "\u0E4C").normalize("NFC").replace(/[\u200b-\u200d\ufeff]/g, "")
         .replace(/[ \t]+(?=(?:ส่วนราชการ|หน่วยงานผู้ส่ง|เลขที่หนังสือ|หัวเรื่อง|เรื่อง|เรียน)[ \t:：])/gu, "\n")
         .replace(/^(เรื่อง)(?=ขอ|แจ้ง|รายงาน|ประชาสัมพันธ์|เชิญ)/gmu, "$1 ")
         .split(/\r\n?|\n/u).map(line => line.trim()).filter(Boolean);
@@ -184,7 +211,9 @@ async function recognizeImage(image, signal) {
 }
 
 export async function readDocumentFields(file, extension, signal) {
-    if (extension !== ".pdf") return recognizeImage(file, signal);
+    if (extension !== ".pdf") {
+        return mergeDocumentScanFields({}, await recognizeImage(file, signal));
+    }
 
     const pdfjs = await import(`${PDF_JS}/legacy/build/pdf.mjs`);
     signal.throwIfAborted();
@@ -214,7 +243,8 @@ export async function readDocumentFields(file, extension, signal) {
             }
         }
         const fields = extractDocumentFields(textPages.join("\n"));
-        if (fields.docNo && fields.subject && fields.senderDept) return fields;
+        if (fields.docNo && fields.subject && fields.senderDept &&
+            !Object.values(fields).some(hasUnreadableGlyph)) return fields;
 
         signal.throwIfAborted();
         const size = page.getViewport({ scale: 1 });
@@ -225,13 +255,13 @@ export async function readDocumentFields(file, extension, signal) {
         try {
             await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
             const scanned = await recognizeImage(canvas, signal);
-            return { ...scanned, ...fields };
+            return mergeDocumentScanFields(fields, scanned);
         } catch (error) {
             if (signal.aborted || !Object.keys(fields).length) {
                 throw new Error("อ่านหน้าแรกของ PDF ด้วย OCR ไม่สำเร็จ", { cause: error });
             }
             console.warn("DocuFlow OCR: using available PDF text", error);
-            return fields;
+            return mergeDocumentScanFields({}, fields);
         }
     } finally {
         await task.destroy();
