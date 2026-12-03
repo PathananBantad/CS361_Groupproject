@@ -338,7 +338,7 @@ function deadlineLabel(doc, today) {
     if (!doc.deadlineDate) return "";
     const days = inbox.deadlineDays(doc, today);
     const label = days !== null && days <= 3 ? inbox.deadlineText(days) : `ครบกำหนด: ${doc.deadline}`;
-    return `<small class="deadline-label ${days !== null && days < 0 ? "deadline-overdue" : ""}">${escapeHtml(label)}</small>`;
+    return `<small class="deadline-label ${days !== null && days < 0 ? "deadline-overdue" : ""}">* ${escapeHtml(label)}</small>`;
 }
 
 function inboxLabels(doc) {
@@ -365,7 +365,8 @@ function reviewLabel(doc) {
     } else if (doc.reviewState === "RETURNED" && review?.reason) {
         detail = `เหตุผล: ${review.reason}`;
     }
-    return `<span class="review-badge ${badge.cls}">${escapeHtml(badge.text)}</span>` +
+    const label = doc.reviewState === "DONE" ? `* ${badge.text}` : badge.text;
+    return `<span class="review-badge ${badge.cls}">${escapeHtml(label)}</span>` +
         (detail ? `<small class="review-detail">${escapeHtml(detail)}</small>` : "");
 }
 
