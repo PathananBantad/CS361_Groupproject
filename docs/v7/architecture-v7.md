@@ -1,10 +1,5 @@
 # สถาปัตยกรรม DocuFlow V7
 
-ไฟล์ภาพสำหรับรายงานฉบับสมบูรณ์และการนำเสนอ:
-
-- [แผนภาพ PNG](architecture-v7.png)
-- [ไฟล์ต้นฉบับ draw.io ที่แก้ไขได้](architecture-v7.drawio)
-
 ## ขอบเขตของหลักฐาน
 
 แผนภาพนี้อธิบายรูปแบบการ Deploy ตามหลักฐานจาก source code, template, คู่มือ Deploy และ workflow ใน branch `main` ไม่ได้ยืนยันว่าบัญชี AWS ปัจจุบันมี resource เหล่านั้นตรงตามภาพทุกประการ ใน repository ระบุว่าการตรวจ AWS แบบ read-only ก่อนหน้านี้ยังยืนยัน account identity, เจ้าของ stack, การตั้งค่า bucket, VPC config ของ Lambda และ Cognito triggers ไม่ได้ เจ้าของระบบต้องตรวจสถานะที่ Deploy จริงก่อนใช้แผนภาพนี้เป็นรายการ resource ที่กำลังทำงานอยู่
