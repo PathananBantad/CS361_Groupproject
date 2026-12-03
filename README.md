@@ -1,281 +1,486 @@
+# DocuFlow – Electronic Mailbox & Document Flow System (G6)
 
-# Deploy Link
-https://main.d1frhdpuxkgici.amplifyapp.com/
+ระบบรับและกระจายเอกสารอิเล็กทรอนิกส์สำหรับจัดการเอกสารภายในองค์กร ตั้งแต่การรับเอกสาร การลงทะเบียน การจัดเก็บ การมอบหมายงาน การส่งต่อ และการติดตามสถานะ เพื่อให้ทุกขั้นตอนสามารถตรวจสอบย้อนหลังได้อย่างเป็นระบบ
 
-## Mailbox & Document Flow System(G6)
+## Live Application
 
-## Project Vision
-พัฒนาระบบรับและกระจายเอกสารอิเล็กทรอนิกส์ให้เป็นแพลตฟอร์มกลางที่ช่วยจัดการเอกสารตั้งแต่การรับ ลงทะเบียน จัดเก็บ และส่งต่ออย่างเป็นระบบ ผู้ใช้สามารถติดตามสถานะและตรวจสอบการดำเนินงานย้อนหลังได้ ช่วยลดปัญหาเอกสารสูญหาย งานล่าช้า และความไม่ชัดเจนในการส่งต่องานระหว่างฝ่าย
+**Frontend:** https://cs361-groupproject.amplify.app/
 
-## Primary User
-- เจ้าหน้าที่รับเอกสาร: รับและลงทะเบียนเอกสาร กำหนดข้อมูลเบื้องต้น และส่งต่อไปยังผู้เกี่ยวข้อง
-- อาจารย์ / เจ้าหน้าที่: รับเอกสารหรือภารกิจที่เกี่ยวข้อง ดูรายละเอียด และดำเนินการตามสิทธิ์ที่ได้รับ
-- ผู้รับผิดชอบเรื่อง: ติดตามและดำเนินการเอกสารที่ได้รับมอบหมาย พร้อมปรับสถานะหรือส่งต่อเมื่อจำเป็น
-- ผู้ดูแลระบบ: จัดการผู้ใช้ สิทธิ์ ประเภทเอกสาร และข้อมูลพื้นฐานที่เกี่ยวข้องกับระบบ
-- ผู้บริหาร: ดูภาพรวมสถานะเอกสาร งานค้าง ระยะเวลาดำเนินการ และข้อมูลสรุปเพื่อการติดตาม
-  
-## Problem
-ปัจจุบันการรับและกระจายเอกสารภายในองค์กรมีเอกสารเข้ามาจากหลายช่องทาง เช่น Email, Line, ส่งโดยเจ้าหน้าที่สาขา และหน่วยงานภายนอก ทำให้เกิดปัญหาในการจัดการเอกสาร เช่น
+**Repository:** [CS361_Groupproject](https://github.com/PathananBantad/CS361_Groupproject)
 
-- ข้อมูลเกี่ยวกับประเภทเอกสารและรายละเอียดที่ต้องเตรียมไม่ชัดเจน
-- การส่งต่อเอกสารระหว่างผู้เกี่ยวข้องหลายฝ่ายอาจเกิดความล่าช้า
-- ไม่สามารถตรวจสอบกระบวนการดำเนินงาน และ การตรวจสอบย้อนหลังของเอกสารได้อย่างชัดเจน
-- เอกสารเกิดการสูญหาย
+---
 
-ระบบ Electronic Mailbox & Document Flow System จึงถูกพัฒนาเพื่อช่วยจัดการกระบวนการสำหรับลงทะเบียน ส่งต่อ และติดตามเอกสารอย่างเป็นระบบ โดยมีเป้าหมายเพื่อเพิ่มความถูกต้อง ความสามารถในการตรวจสอบย้อนหลัง (Traceability) และลดปัญหาเอกสารตกหล่น
+## 1. Project Overview
 
-## V5 Goal
-V5 มุ่งเน้นการทำให้ Infrastructure และ Deployment ที่สำคัญของระบบสามารถสร้างหรือปรับใช้ซ้ำได้ด้วย Automation / Infrastructure as Code ตามข้อกำหนดของรายวิชา
+### 1.1 Project Vision
 
-เป้าหมายของ V5 ได้แก่
+DocuFlow พัฒนาขึ้นเพื่อเป็นระบบกลางสำหรับจัดการเอกสารอิเล็กทรอนิกส์ภายในองค์กร ช่วยให้การรับเอกสาร ลงทะเบียน จัดเก็บ มอบหมาย และส่งต่อเอกสารเป็นไปอย่างมีระบบ
 
-1. จัดเก็บนิยาม Infrastructure ที่สำคัญเป็น Code และติดตามการเปลี่ยนแปลงผ่าน Version Control
-2. ลดขั้นตอน Manual Configuration ในการสร้างหรือปรับปรุงระบบ
-3. จัดทำกระบวนการ Build ตรวจสอบ และ Deploy ที่เรียกใช้ซ้ำได้
-4. แยกค่าการตั้งค่าของแต่ละ Environment ออกจาก Application Code
-5. จัดการข้อมูลลับและสิทธิ์ที่ใช้ในการ Deploy อย่างเหมาะสม
-6. ตรวจสอบผลหลัง Deployment ว่าระบบยังรองรับการทำงานหลักจาก V1–V4
-7. จัดทำหลักฐานแสดงการสร้างหรือปรับใช้ซ้ำ พร้อมอธิบายข้อจำกัดและ Trade-off
+ผู้ใช้งานสามารถติดตามสถานะเอกสาร ตรวจสอบผู้รับผิดชอบ และตรวจสอบประวัติการดำเนินงานย้อนหลังได้ ช่วยลดปัญหาเอกสารสูญหาย การส่งต่องานล่าช้า และความไม่ชัดเจนในการประสานงานระหว่างหน่วยงาน
 
-## ขอบเขตที่พัฒนาใน V5
-1. Infrastructure as Code
+### 1.2 Problems and Solutions
 
-กำหนด Resource และการตั้งค่าที่สำคัญของระบบผ่าน Code ตาม Architecture ที่ทีมเลือกใช้ เช่น
+ปัจจุบันการรับและกระจายเอกสารภายในองค์กรมีหลายช่องทาง เช่น Email, LINE, เอกสารกระดาษ เจ้าหน้าที่ประจำสาขา และหน่วยงานภายนอก ทำให้เกิดปัญหา เช่น
 
-- ส่วนให้บริการ Frontend
-- ส่วนประมวลผล Backend
-- ฐานข้อมูลสำหรับ Metadata และข้อมูล Workflow
-- พื้นที่จัดเก็บไฟล์เอกสาร
-- สิทธิ์การเข้าถึงระหว่างองค์ประกอบของระบบ
-- องค์ประกอบสนับสนุน Workflow และ Reliability ที่มีอยู่ใน V4
+- ข้อมูลประเภทเอกสารและรายละเอียดที่ต้องเตรียมไม่ชัดเจน
+- การส่งต่อเอกสารระหว่างหลายฝ่ายเกิดความล่าช้า
+- ตรวจสอบขั้นตอนการดำเนินงานและประวัติย้อนหลังได้ยาก
+- เอกสารอาจสูญหายหรือตกหล่นระหว่างการส่งต่อ
+- การติดตามผู้รับผิดชอบและสถานะงานทำได้ไม่สะดวก
 
-ระบุให้ชัดเจนว่า Resource ใดอยู่ภายใต้ IaC และ Resource ใดยังต้องเตรียมด้วยมือ พร้อมเหตุผล
+DocuFlow จึงรวมกระบวนการจัดการเอกสารไว้ในระบบเดียว โดยเน้นความถูกต้อง ความปลอดภัย และความสามารถในการตรวจสอบย้อนหลัง (Traceability)
 
-2. Automated Deployment
+### 1.3 Primary Users
 
-จัดทำกระบวนการ Deployment ที่สามารถเรียกใช้ซ้ำได้ โดยมีขั้นตอนหลักดังนี้
-การเปลี่ยนแปลง Code → ตรวจสอบความถูกต้อง → Build → สร้างหรือปรับปรุง Infrastructure → Deploy Application → ตรวจสอบการทำงาน
-บันทึกผลของแต่ละขั้นตอนเพื่อช่วยตรวจสอบและวิเคราะห์เมื่อเกิดข้อผิดพลาด
+ระบบรองรับผู้ใช้งานหลัก ได้แก่
 
-3. Environment Configuration
-
-- แยกค่าที่เปลี่ยนตาม Environment เช่น Endpoint ชื่อ Resource และค่าการเชื่อมต่อ
-- กำหนดค่าผ่าน Configuration หรือ Parameters
-- ไม่จัดเก็บ Password, Access Key หรือ Secret ลงใน Repository
-- ระบุค่าที่ต้องเตรียมก่อนเริ่ม Deployment ให้ชัดเจน
-
-4. Repeatability และการตรวจสอบผล
-
-- ทดลองสร้างหรือปรับใช้ระบบซ้ำจาก Code และ Configuration ที่กำหนด
-- ตรวจสอบว่าการเรียกใช้ซ้ำไม่สร้าง Resource ซ้ำโดยไม่จำเป็น
-- ตรวจสอบว่าการปรับใช้ไม่ลบข้อมูลเอกสารเดิมโดยไม่ตั้งใจ
-- เก็บหลักฐานผล Deployment และขั้นตอน Manual ที่ยังเหลืออยู่
-
-5. Deployment Verification และ Recovery
-
-ตรวจสอบเส้นทางการทำงานหลักหลัง Deployment เช่น
-
-- ผู้ใช้เข้าสู่ระบบได้
-- เจ้าหน้าที่ลงทะเบียนเอกสารและแนบไฟล์ได้
-- ผู้มีสิทธิ์มอบหมายหรือส่งต่อเอกสารได้
-- ผู้รับผิดชอบเปลี่ยนสถานะและดูประวัติการดำเนินงานได้
-- ระบบแสดง Deadline และรายการเกินกำหนดได้
-- ผู้ใช้ค้นหาและเข้าถึงเอกสารตามสิทธิ์ได้
-
-กำหนดวิธีนำ Application เวอร์ชันก่อนหน้ากลับมาใช้งาน และระบุข้อจำกัดในการกู้คืน Infrastructure หรือการเปลี่ยนแปลงโครงสร้างข้อมูล
-
-## V5 In scope
-- คงความสามารถของระบบตามขอบเขต V1–V4
-- จัดทำ Infrastructure as Code สำหรับองค์ประกอบสำคัญของระบบ
-- จัดเก็บ Application Code, Infrastructure Code และ Deployment Configuration ใน Version Control
-- ทำ Automation สำหรับขั้นตอน Build และ Deployment ที่สำคัญ
-- แยก Configuration ตาม Environment
-- จัดการ Secret และสิทธิ์สำหรับ Deployment โดยไม่ฝังข้อมูลลับใน Code
-- ตรวจสอบการทำงานหลักหลัง Deployment
-- ทดสอบการสร้างหรือปรับใช้ระบบซ้ำ
-- จัดทำขั้นตอน Recovery และระบุข้อจำกัด
-- จัดทำ V5 Architecture Documentation พร้อมเหตุผลและ Trade-off
-- เก็บหลักฐานการทำงานของ Automation และผลการตรวจสอบ
-  
-## V5 Out of scope
-- การเพิ่มฟีเจอร์ธุรกิจใหม่ที่ไม่จำเป็นต่อ Automation และ Deployment
-- การเพิ่ม Dashboard สรุปสำหรับผู้บริหารตาม FR10 เป็นเป้าหมายหลักของ V5
-- การวิเคราะห์และปรับปรุง Performance พร้อมหลักฐาน Before–After ซึ่งเป็นเป้าหมายหลักของ V6
-- การปรับต้นทุนเชิงลึก ซึ่งจะพิจารณาร่วมกับ Performance ใน V6
-- การบูรณาการและทบทวนคุณภาพ Architecture ทั้งระบบอย่างครบถ้วนตามขอบเขต V7
-- การทำ Automation สำหรับขั้นตอนภายนอกที่เครื่องมือไม่รองรับ โดยต้องบันทึกขั้นตอนและเหตุผลไว้
-
-## External actors / systems
-### External Actors
-- เจ้าหน้าที่และผู้รับผิดชอบเอกสาร: ใช้งานระบบและตรวจสอบว่า Workflow หลักยังทำงานได้หลัง Deployment
-- ทีมพัฒนา: แก้ไข Code และตรวจสอบผลการ Build และ Deployment
-- ผู้ดูแล Infrastructure: ดูแล Configuration สิทธิ์ และการกู้คืนเมื่อเกิดปัญหา
-  
-### External System
-- GitHub: จัดเก็บ Source Code, Infrastructure Code และ Deployment Configuration ของ V5 รวมถึง GitHub Actions workflows สำหรับ CI และการ Deploy แบบ manual
-- AWS: ให้บริการ AWS Amplify สำหรับ Web Application, Amazon Cognito สำหรับ Authentication, AWS Lambda Function URL สำหรับรับคำขอ API โดยตรง และ Amazon S3 สำหรับจัดเก็บไฟล์เอกสาร
-- Amazon RDS for MySQL: ฐานข้อมูลภายนอกที่มีอยู่แล้วสำหรับข้อมูลเอกสาร ผู้ใช้ Workflow สถานะ และประวัติการดำเนินงาน ใช้พอร์ต 3306; V5 ไม่สร้าง RDS instance ใหม่
-- GitHub Actions: รัน CI สำหรับ push/pull request และ workflow แบบ manual สำหรับ Deploy ไปยัง GitHub Environment ที่เลือก
-- GitHub Environment variables/secrets: จัดเก็บค่าการตั้งค่าและ credentials ที่ workflow ใช้ โดยไม่ใส่ secret ลงใน workflow หรือ source code
-  
-## Open questions / To validate
-- การปรับใช้ซ้ำมีผลต่อข้อมูลเอกสาร ไฟล์ และประวัติ Workflow หรือไม่?
-- จะจัดการ Resource ที่สร้างด้วยมือไว้แล้วอย่างไร?
-
-## Deploy link
-(https://main.d1frhdpuxkgici.amplifyapp.com/)
-
-## Architecture V5
-<img width="1755" height="896" alt="Architecture V5 " src="https://github.com/user-attachments/assets/290723a9-9ac3-4b68-b990-158593ee234f" />
-
-## V7 Architecture and Decisions
-
-- ![DocuFlow V7 architecture](docs/v7/architecture-v7.png)
-- Editable [draw.io architecture](docs/v7/architecture-v7.drawio) and [architecture notes](docs/v7/architecture-v7.md).
-- The diagram reflects repository-backed deployment configuration. AWS live-state review is still required; VPC attachment and Secrets Manager integration are not verified as deployed.
-- [ADR #71: branch-head review for official correspondence](docs/v7/adr/ADR-071-branch-head-review.md).
-- [ADR #72: share-link token instead of Guest access](docs/v7/adr/ADR-072-share-link-token.md).
-- [V6 cost analysis](docs/v6/cost-analysis.md) and [final report contribution draft](docs/v7/final-report-contribution.md).
-
-## V5 Infrastructure as Code and Deployment
-
-### Architecture and resource ownership
-
-V5 keeps the existing architecture: AWS Amplify serves the static frontend; the frontend calls an AWS Lambda Function URL directly; Lambda validates Cognito access-token JWTs and applies document/role authorization; an existing Amazon RDS for MySQL instance stores metadata and workflow data; and S3 stores document files. The V5 templates do not create an RDS instance or API Gateway. The RDS database is external and is accessed on port `3306`. The TU authentication endpoint remains part of the backend login flow.
-
-The CloudFormation templates are in `infra/cloudformation/`:
-
-| Template/resource | Ownership and behavior |
+| ผู้ใช้งาน | หน้าที่ |
 |---|---|
-| `artifact-bucket.json` | Creates the private, versioned deployment-artifact bucket in a separate CloudFormation stack. Public access is blocked and deletion/replacement retains the bucket. |
-| `docuflow.json` Lambda, execution role, log group, Function URL and invoke permissions | Managed by the application stack. Names, environment, origins, Cognito pool, and runtime configuration are parameters. The public Function URL is `NONE` auth so the browser can call it; application endpoints continue to enforce Cognito JWT and authorization middleware. |
-| Lambda VPC configuration | Optional. Leave `VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS` empty to run Lambda outside a VPC (no NAT Gateway); set both to attach it to a VPC. |
-| Document S3 bucket | `DOCUMENT_BUCKET_MODE=Existing` references the supplied bucket without importing, changing, or deleting it. `Create` provisions a new private/versioned bucket with `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain`. |
-| Existing Cognito User Pool and Amplify app | Remain externally managed. CloudFormation grants the configured pool permission to invoke Lambda but does not replace the pool's `LambdaConfig` or change the Amplify app. |
-| Amazon RDS for MySQL | Remains external; only connection settings are passed to Lambda. No RDS instance is provisioned and no database migration is run by this deployment. |
+| เจ้าหน้าที่รับเอกสาร | รับและลงทะเบียนเอกสาร กำหนดข้อมูลเบื้องต้น และส่งต่อเอกสาร |
+| อาจารย์ / เจ้าหน้าที่ | รับเอกสาร ตรวจสอบรายละเอียด และดำเนินการตามสิทธิ์ |
+| ผู้รับผิดชอบเรื่อง | ดำเนินการเอกสารที่ได้รับมอบหมาย ปรับสถานะ และส่งต่อ |
+| ผู้ดูแลระบบ | จัดการผู้ใช้งาน สิทธิ์ และข้อมูลพื้นฐานของระบบ |
+| ผู้บริหาร | ตรวจสอบภาพรวมสถานะเอกสารและงานค้าง |
+| หัวหน้าสาขา | ตรวจสอบสถานะเอกสารและส่งต่อให้ผู้รับผิดชอบเรื่อง |
 
-The existing Cognito User Pool's PostAuthentication trigger association is intentionally a reviewed manual step: inspect the pool's current triggers first, then associate the output `CognitoPostAuthenticationLambdaArn` without overwriting other configured triggers. If the pool already has a PostAuthentication trigger, do not replace it without reviewing its behavior. Existing Lambda functions cannot be silently adopted by a new stack; the deployment script aborts if the selected function exists outside its stack. Import existing resources only through a separately reviewed CloudFormation resource-import/migration procedure.
+---
 
-An AWS read-only inspection was attempted before designing this deployment, but the current AWS CLI identity could not be verified, so it could not confirm the real account's stack ownership, bucket configuration, Lambda configuration, or Cognito triggers. No AWS resources were created, updated, or deleted. Do not target an existing production function or pool until those checks can be completed with valid read-only credentials.
+## 2. Development Evolution
 
-### Prerequisites
+DocuFlow พัฒนาระบบอย่างต่อเนื่องตั้งแต่ V1 ถึง V7 โดยแต่ละเวอร์ชันมุ่งเน้นการปรับปรุงความสามารถและคุณภาพของระบบ
 
-- Node.js 22+ and npm.
-- Run `npm --prefix backend ci` before local tests or packaging.
-- AWS CLI v2.
-- AWS permissions for CloudFormation stack operations, Lambda, S3 artifact upload, IAM role creation, and `sts:GetCallerIdentity`. The Lambda execution role created by the template is scoped to the configured document bucket and Cognito pool.
-- An existing Cognito User Pool and App Client.
-- An existing Amazon RDS for MySQL database, reachable by the Lambda VPC configuration, and its connection settings (MySQL port `3306`). This deployment does not create the database.
-- `VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS` are optional, but must be set together; no account-specific network IDs are assumed.
-- An existing document bucket (recommended for the current deployment) or a globally unique name for a new bucket.
-- An Amplify frontend origin for CORS. For a new document bucket, direct browser uploads/downloads also use the S3 CORS rule in the template. Existing bucket CORS is not changed by this deployment and must be reviewed/configured separately if needed.
+| Version | เป้าหมายหลัก |
+|---|---|
+| V1–V4 | พัฒนาความสามารถหลักในการรับ ลงทะเบียน จัดเก็บ มอบหมาย และติดตามเอกสาร |
+| V5 | ปรับปรุงการจัดการ Infrastructure และกระบวนการ Deployment ด้วย IaC และ Automation |
+| V6 | วิเคราะห์ Performance และต้นทุนของระบบ |
+| V7 | ทบทวนและปรับปรุง Architecture ทั้งระบบ โดยเน้น Security, Workflow, Traceability, Auditability และความสามารถในการดูแลรักษาระบบ |
 
-### Environment variables
+**V7 เป็นขอบเขตหลักของการพัฒนาในปัจจุบัน** โดยนำผลการพัฒนาจากเวอร์ชันก่อนหน้ามาต่อยอดและปรับปรุงให้เหมาะสมกับการใช้งานจริง
 
-The deployment script accepts terminal environment variables and optionally reads `backend/.env` as a local fallback. Terminal variables take precedence. It does not require credentials to be stored in `.env`, does not pass AWS credentials to Lambda, and never modifies `.env`.
+---
 
-| Variable | Required | Purpose |
-|---|---:|---|
-| `AWS_REGION` (or `AWS_DEFAULT_REGION`) | Yes | Region for the CloudFormation stacks, Lambda, and artifact bucket. |
-| `AWS_EXPECTED_ACCOUNT_ID` | Yes | Expected 12-digit AWS account ID. The script verifies the STS caller identity against it before reading or changing deployment stacks. |
-| `DEPLOY_ENVIRONMENT` | No | `dev` by default; supported values are `dev`, `staging`, and `production`. |
-| `CLOUDFORMATION_STACK_NAME` | No | Defaults to `docuflow-<environment>`. The artifact stack appends `-artifacts`. |
-| `LAMBDA_FUNCTION_NAME` | No | Defaults to `docuflow-<environment>-api`. |
-| `ARTIFACT_BUCKET_NAME` | Yes | Globally unique private bucket name for versioned Lambda packages. |
-| `DOCUMENT_BUCKET_NAME` (or existing backend alias `S3_BUCKET`) | Yes | Existing document bucket name, or new bucket name when mode is `Create`. |
-| `DOCUMENT_BUCKET_MODE` | No | `Existing` by default; use `Create` only for a new unique bucket. |
-| `AWS_S3_REGION` | No | Document bucket region; defaults to `AWS_REGION`. |
-| `FRONTEND_ALLOWED_ORIGINS` | Yes | Comma-separated HTTPS frontend origins. HTTP is allowed only for `localhost`/`127.0.0.1`. |
-| `COGNITO_REGION` | No | Defaults to the region prefix of `COGNITO_USER_POOL_ID`. |
-| `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | Yes | Existing Cognito pool and client identifiers. These identifiers are not secrets. |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Yes | Existing Amazon RDS for MySQL connection; set `DB_PORT=3306`. `DB_USERNAME` and `DB_DATABASE` are accepted aliases. |
-| `VPC_SUBNET_IDS`, `VPC_SECURITY_GROUP_IDS` | No | Set both to attach Lambda to a VPC; leave both empty to run outside a VPC. |
-| `SESSION_SECRET` | Yes | Session signing secret. |
-| `COGNITO_CLIENT_SECRET` | No | Only if the existing Cognito App Client has a client secret. |
-| `TU_API_URL` | No | Defaults to the existing TU API endpoint. |
-| `TU_API_KEY` (or `TU_APP_KEY`) | Depends | Needed for the existing TU authentication flow. |
+## 3. V7 Objectives
 
-`DB_PASSWORD`, `SESSION_SECRET`, `TU_API_KEY`, and `COGNITO_CLIENT_SECRET` are CloudFormation `NoEcho` parameters, which masks their values in CloudFormation stack parameter displays. `NoEcho` is not Secrets Manager and does not prevent a secret from being exposed wherever the template passes it. In particular, `DB_PASSWORD` is passed to the Lambda function as an environment variable; principals authorized to inspect the Lambda configuration may be able to access it. This is a current security limitation that should be improved in a future change by retrieving the database credential from a managed secret store. The deployment script creates a short-lived parameter file outside the repository and removes it in a `finally` block. AWS credentials must never be copied into application Lambda variables.
+V7 มุ่งเน้นการปรับปรุงคุณภาพของระบบในด้านต่อไปนี้
 
-### AWS credentials for local deployment
+1. **Architecture:** ปรับปรุงโครงสร้างระบบให้ชัดเจน แยกความรับผิดชอบของแต่ละองค์ประกอบ
+2. **Security:** ตรวจสอบตัวตนและสิทธิ์ของผู้ใช้งาน รวมถึงการป้องกันการเข้าถึงข้อมูลโดยไม่ได้รับอนุญาต
+3. **Workflow:** ปรับปรุงกระบวนการรับ มอบหมาย ส่งต่อ และติดตามเอกสาร
+4. **Traceability:** ทำให้สามารถติดตามสถานะและผู้รับผิดชอบของเอกสารได้
+5. **Auditability:** รองรับการตรวจสอบประวัติและการดำเนินงานย้อนหลัง
+6. **File Security:** จำกัดการเข้าถึงไฟล์เอกสารผ่าน URL ที่มีอายุการใช้งานจำกัด
+7. **Infrastructure:** จัดการทรัพยากรสำคัญด้วย Infrastructure as Code
+8. **Automation:** ใช้ระบบอัตโนมัติช่วยจัดการ Deployment และการควบคุมการทำงานของ Infrastructure
+9. **Cost Management:** ติดตามและควบคุมค่าใช้จ่ายของ AWS Resources
 
-Use a named AWS CLI profile and an explicit account guard (PowerShell):
+---
 
-```powershell
-$env:AWS_PROFILE = "docuflow-new"
-$env:AWS_REGION = "<region>"
-$env:AWS_EXPECTED_ACCOUNT_ID = "<12-digit expected AWS account ID>"
-aws sts get-caller-identity
+## 4. V7 System Architecture
+
+### 4.1 Architecture Diagram
+
+Architecture V7 แสดงองค์ประกอบหลักของระบบและความสัมพันธ์ระหว่าง Frontend, Authentication, Backend, Database, File Storage และ Infrastructure
+
+<img width="1666" height="944" alt="Architecture V7" src="https://github.com/user-attachments/assets/c8273e71-f94b-436e-a1c4-353013ce46b1" />
+
+
+### 4.2 Architecture Components
+
+| Component | หน้าที่ |
+|---|---|
+| AWS Amplify | ให้บริการ Frontend ของระบบ |
+| Amazon Cognito | จัดการการยืนยันตัวตนและกลุ่มผู้ใช้งาน |
+| AWS Lambda | ประมวลผล Backend และ Business Logic |
+| Lambda Function URL | ช่องทางรับ API Requests จาก Frontend โดยตรง |
+| Amazon RDS for MySQL 8.4 | จัดเก็บข้อมูลผู้ใช้งาน เอกสาร และ Workflow |
+| Amazon S3 | จัดเก็บไฟล์เอกสาร |
+| S3 Pre-signed URL | อนุญาตให้อัปโหลดหรือดาวน์โหลดไฟล์ตามสิทธิ์และระยะเวลาที่กำหนด |
+| Amazon CloudWatch | จัดเก็บ Logs สำหรับตรวจสอบการทำงาน |
+| AWS CloudFormation | กำหนดและจัดการ Infrastructure ผ่าน Template |
+| Amazon EventBridge | กำหนดเหตุการณ์เพื่อเริ่มกระบวนการอัตโนมัติ |
+| AWS Step Functions | จัดการลำดับขั้นตอนการทำงานอัตโนมัติ |
+| AWS Budgets | ติดตามค่าใช้จ่ายและแจ้งเตือนตามงบประมาณ |
+| GitHub Actions | ตรวจสอบ Code และดำเนินการ Deployment |
+| IAM OIDC | ให้ GitHub Actions ขอสิทธิ์เข้าถึง AWS โดยไม่ต้องจัดเก็บ Long-lived Access Keys |
+
+### 4.3 System Request Flow
+
+ลำดับการทำงานหลักของระบบมีดังนี้
+
+1. ผู้ใช้เข้าใช้งาน Web Application ผ่าน AWS Amplify
+2. ผู้ใช้เข้าสู่ระบบผ่าน Authentication ที่ระบบรองรับ
+3. Amazon Cognito ใช้จัดการข้อมูลผู้ใช้และกลุ่มสิทธิ์
+4. Frontend ส่ง API Request ไปยัง AWS Lambda ผ่าน Lambda Function URL โดยตรง
+5. Backend ตรวจสอบ JWT และสิทธิ์ของผู้ใช้งานก่อนดำเนินการกับ API ที่มีการป้องกัน
+6. Lambda ติดต่อ Amazon RDS เพื่ออ่านหรือปรับปรุงข้อมูล
+7. เมื่อต้องจัดการไฟล์ ระบบจะใช้ Amazon S3 ผ่านกระบวนการสร้าง Pre-signed URL ตามสิทธิ์ที่กำหนด
+8. ผลการดำเนินงานถูกส่งกลับไปยัง Frontend
+9. CloudWatch Logs ใช้สำหรับตรวจสอบการทำงานและวิเคราะห์ข้อผิดพลาด
+
+**หมายเหตุ:** ระบบไม่ได้ใช้ Amazon API Gateway เป็นตัวกลางในการรับ API Requests แต่ใช้ Lambda Function URL โดยตรง
+
+---
+
+## 5. Authentication and Authorization
+
+### 5.1 Authentication
+
+ระบบใช้ Amazon Cognito User Pool และ App Client สำหรับจัดการการยืนยันตัวตนของผู้ใช้งาน
+
+Backend ตรวจสอบ Cognito Access Token ก่อนอนุญาตให้เรียกใช้งาน API ที่มีการป้องกัน
+
+นอกจากนี้ TU Authentication ยังคงเป็นส่วนหนึ่งของกระบวนการเข้าสู่ระบบที่ระบบรองรับ
+
+### 5.2 Role-Based Access Control (RBAC)
+
+ระบบใช้ Cognito Groups เพื่อกำหนดกลุ่มผู้ใช้งานและควบคุมสิทธิ์การเข้าถึง โดยมีการกำหนดกลุ่มผู้ใช้งานทั้งหมด 6 กลุ่ม
+
+การตรวจสอบสิทธิ์ดำเนินการภายใน Backend เพื่อให้ผู้ใช้สามารถเข้าถึงข้อมูลและดำเนินการได้เฉพาะตามสิทธิ์ที่ได้รับ
+
+### 5.3 API Security
+
+Lambda Function URL ใช้ Auth Type เป็น `NONE` เพื่อให้ Frontend สามารถเรียก Backend ได้โดยตรง
+
+อย่างไรก็ตาม การกำหนดค่า `NONE` ไม่ได้หมายความว่า API ทุกส่วนเปิดให้เข้าถึงข้อมูลได้โดยไม่มีการตรวจสอบ
+
+API ที่ต้องมีการป้องกันยังคงใช้ Middleware สำหรับตรวจสอบ Cognito JWT และ Authorization ก่อนดำเนินการ
+
+---
+
+## 6. Document Storage and Secure File Access
+
+ระบบใช้ Amazon S3 สำหรับจัดเก็บไฟล์เอกสาร โดยไม่เปิดให้ผู้ใช้งานเข้าถึงไฟล์ผ่าน Public URL โดยตรง
+
+### 6.1 Pre-signed URL
+
+ระบบใช้ S3 Pre-signed URL เพื่อให้ผู้ใช้งานเข้าถึงไฟล์ได้ตามสิทธิ์ที่กำหนด
+
+กระบวนการทำงานประกอบด้วย
+
+1. ผู้ใช้ร้องขอการเข้าถึงไฟล์ผ่าน Backend
+2. Backend ตรวจสอบตัวตนและสิทธิ์ในการเข้าถึงเอกสาร
+3. Backend สร้าง Pre-signed URL สำหรับไฟล์ที่ได้รับอนุญาต
+4. ส่ง URL กลับไปยังผู้ใช้
+5. ผู้ใช้สามารถอัปโหลดหรือดาวน์โหลดไฟล์ผ่าน URL ดังกล่าวภายในระยะเวลาที่กำหนด
+
+การใช้ URL ที่มีอายุจำกัดช่วยลดความเสี่ยงจากการเปิดเผยลิงก์ไฟล์โดยไม่จำเป็น
+
+### 6.2 Share Link Token
+
+ตามแนวทางการออกแบบใน ADR #72 ระบบมีการกำหนดแนวทางใช้ Share Link Token สำหรับการแชร์เอกสารแบบอ่านอย่างเดียว โดยแยกจากการเข้าถึงไฟล์ผ่าน S3 Pre-signed URL
+
+Share Link Token มีขอบเขตการเข้าถึงเอกสารเฉพาะรายการ และไม่ควรใช้แทนสิทธิ์ผู้ใช้งานภายในระบบ
+
+สถานะการตัดสินใจและการนำไปใช้งานต้องตรวจสอบจาก ADR และ Implementation ที่เกี่ยวข้องก่อนกล่าวอ้างว่าเปิดใช้งานจริงครบถ้วนแล้ว
+
+---
+
+## 7. Workflow, Traceability and Auditability
+
+DocuFlow ให้ความสำคัญกับการติดตามกระบวนการดำเนินงานของเอกสาร
+
+ความสามารถหลักประกอบด้วย
+
+- การรับและลงทะเบียนเอกสาร
+- การกำหนดผู้รับผิดชอบ
+- การมอบหมายและส่งต่อเอกสาร
+- การปรับปรุงสถานะการดำเนินงาน
+- การติดตามรายการเอกสาร
+- การตรวจสอบประวัติการดำเนินงาน
+- การควบคุมการเข้าถึงตามสิทธิ์ของผู้ใช้งาน
+
+### 7.1 Traceability
+
+ช่วยให้สามารถตรวจสอบความคืบหน้าของเอกสารและติดตามผู้รับผิดชอบในแต่ละขั้นตอน
+
+### 7.2 Auditability
+
+ช่วยให้สามารถตรวจสอบประวัติการดำเนินงานย้อนหลัง และใช้ข้อมูลประกอบการตรวจสอบเมื่อเกิดปัญหา
+
+---
+
+## 8. Infrastructure as Code (IaC)
+
+V7 ใช้ AWS CloudFormation ในการกำหนดและจัดการ Infrastructure ผ่าน Template เพื่อให้การสร้างและปรับปรุงทรัพยากรมีรูปแบบที่ตรวจสอบได้
+
+### 8.1 CloudFormation Templates
+
+Template ที่เกี่ยวข้องกับระบบประกอบด้วย
+
+| Template | หน้าที่ |
+|---|---|
+| `artifact-bucket.json` | กำหนด S3 Bucket สำหรับจัดเก็บ Deployment Artifacts |
+| `docuflow.json` | กำหนดทรัพยากร Backend เช่น Lambda, Execution Role, Function URL และ Log Group |
+| `database.json` | กำหนดทรัพยากร Amazon RDS for MySQL และการตั้งค่าที่เกี่ยวข้อง |
+| `identity.json` | กำหนด Cognito User Pool, App Client และกลุ่มผู้ใช้งาน |
+| `budget.json` | กำหนด AWS Budget และการแจ้งเตือนค่าใช้จ่าย |
+| `github-oidc.json` | กำหนด GitHub OIDC Provider และ Deployment Role |
+
+การมี Template อยู่ใน Repository หมายถึงมีนิยามสำหรับสร้างหรือจัดการทรัพยากร แต่ไม่ได้ยืนยันว่า Template ทุกตัวถูก Deploy ใน AWS Environment ปัจจุบันแล้ว
+
+### 8.2 Database Infrastructure
+
+ระบบใช้ Amazon RDS for MySQL 8.4 โดยมีการกำหนดค่าทรัพยากรตาม Template ที่เกี่ยวข้อง
+
+ข้อมูลการตั้งค่าที่ระบุในโครงสร้าง Infrastructure ได้แก่
+
+- Database Engine: MySQL 8.4
+- Instance Class: `db.t4g.micro`
+- Deployment: Single-AZ
+- Storage: gp3 20 GiB
+- Backup Retention: 1 วัน
+- Database Connection: TLS
+
+การตั้งค่า Network และ Security Group ต้องพิจารณาร่วมกับรูปแบบการเชื่อมต่อของ Lambda และ RDS
+
+### 8.3 Secret Management
+
+ระบบมีการรองรับการจัดการข้อมูลลับใน Backend แต่การเชื่อมต่อ AWS Secrets Manager กับ Deployment และ Runtime ยังไม่ควรถูกระบุว่าเสร็จสมบูรณ์หากไม่มีหลักฐานยืนยัน
+
+ค่าการเชื่อมต่อฐานข้อมูลและ Secret ที่ใช้งานจริงต้องจัดเก็บและส่งผ่านช่องทางที่เหมาะสม โดยไม่ฝังไว้ใน Source Code หรือ Repository
+
+---
+
+## 9. Automation and Infrastructure Management
+
+ระบบใช้ Amazon EventBridge และ AWS Step Functions เพื่อช่วยจัดการกระบวนการอัตโนมัติที่เกี่ยวข้องกับการดูแล Infrastructure
+
+มีการกำหนด Step Functions จำนวน 2 ชุด สำหรับกระบวนการจัดการการทำงานของ RDS
+
+การทำงานอัตโนมัติช่วยลดการจัดการทรัพยากรด้วยตนเอง และสนับสนุนการควบคุมการใช้ทรัพยากรตามช่วงเวลาที่กำหนด
+
+รายละเอียดของ Schedule, State Machine และสถานะการทำงานจริงให้ตรวจสอบจาก CloudFormation Templates และ AWS Environment ที่ใช้งาน
+
+---
+
+## 10. CI/CD and Deployment
+
+ระบบใช้ GitHub Actions สำหรับการตรวจสอบ Code และการดำเนินการ Deployment ไปยัง AWS
+
+### 10.1 Continuous Integration
+
+Workflow:
+
+```text
+.github/workflows/ci.yml
 ```
 
-Do not paste keys into workflow YAML, source files, or `backend/.env`.
+ใช้สำหรับตรวจสอบการเปลี่ยนแปลงของ Code โดยมีขั้นตอนหลัก ได้แก่
 
-### Supporting stacks
+1. ติดตั้ง Dependencies
+2. ตรวจสอบ JavaScript Syntax
+3. รัน Backend Tests
 
-| Template | Creates |
-|---|---|
-| `infra/cloudformation/database.json` | RDS MySQL 8.4 (db.t4g.micro, Single-AZ, gp3 20 GiB, 1-day backups), TLS-only parameter group, security group |
-| `infra/cloudformation/identity.json` | Cognito User Pool, public app client, role groups, optional PostAuthentication trigger |
-| `infra/cloudformation/budget.json` | Monthly budget with alerts at 5 and 15 USD (before credits) |
-| `infra/cloudformation/github-oidc.json` | GitHub Actions OIDC provider and deploy role |
+### 10.2 Deployment Workflow
 
-RDS is publicly reachable because Lambda runs outside the VPC without NAT. The database rejects non-TLS connections; use a long random password and a least-privilege application user. Run schema migrations as the admin user.
+Workflow:
 
-### Create or update CloudFormation and deploy Lambda
-
-Set the required runtime and resource configuration in the terminal or `backend/.env` (ignored by Git). Example names below are placeholders; choose unique bucket names and use the actual project environment settings:
-
-```powershell
-$env:DEPLOY_ENVIRONMENT = "dev"
-$env:ARTIFACT_BUCKET_NAME = "<unique-private-artifact-bucket>"
-$env:DOCUMENT_BUCKET_NAME = "<existing-document-bucket>"
-$env:DOCUMENT_BUCKET_MODE = "Existing"
-$env:FRONTEND_ALLOWED_ORIGINS = "https://<your-amplify-domain>"
-$env:COGNITO_USER_POOL_ID = "<existing-pool-id>"
-$env:COGNITO_APP_CLIENT_ID = "<existing-app-client-id>"
-$env:AWS_EXPECTED_ACCOUNT_ID = "<12-digit expected AWS account ID>"
-$env:DB_HOST = "<existing-rds-mysql-endpoint>"
-$env:DB_PORT = "3306"
-$env:DB_USER = "<rds-mysql-user>"
-$env:DB_PASSWORD = "<rds-mysql-password>"
-$env:DB_NAME = "<rds-mysql-database>"
-$env:SESSION_SECRET = "<session-secret>"
-node scripts\deploy-aws.js
+```text
+.github/workflows/deploy.yml
 ```
 
-The deployment script validates configuration before making AWS calls, verifies both the configured region and caller account, and checks existing stack/resource ownership. It packages the backend, creates or updates the private artifact-bucket CloudFormation stack, uploads the package under a content-based SHA-256 key (skipping an identical existing artifact), then creates or updates the application stack with the Lambda and VPC parameters. It waits for Lambda and requires `/api/health` to report a connected database. It refuses to target `cs361-v2-documentflow-api`, does not adopt a Lambda that exists outside its stack, does not mutate the existing document bucket, and does not update Cognito triggers. CloudFormation failures are surfaced and are not treated as successful deployments.
+ใช้สำหรับเริ่มกระบวนการ Deployment โดยเลือก Environment ที่ต้องการผ่าน Manual Workflow Dispatch ตาม Configuration ที่กำหนด
 
-After deployment, manually review the existing Cognito User Pool's trigger configuration and set its PostAuthentication trigger to the stack output only if that does not overwrite another trigger. For existing document buckets, review their public-access block, encryption, and CORS without changing document data. In particular, do not enable public S3 access.
+ขั้นตอนหลักประกอบด้วย
 
-The frontend reads its public Cognito identifiers and Function URL from `frontend/js/env.js`. Generate it with `node scripts/generate-frontend-env.js` (`COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `DOCUFLOW_API_URL`), or set the same variables in Amplify so `amplify.yml` generates it. Include the Amplify origin in `FRONTEND_ALLOWED_ORIGINS`.
+1. ติดตั้ง Dependencies
+2. รัน Automated Tests
+3. ตรวจสอบ Deployment Configuration
+4. ตรวจสอบ Branch และ Environment ที่อนุญาต
+5. ใช้ IAM OIDC เพื่อขอสิทธิ์เข้าถึง AWS
+6. ตรวจสอบ AWS Account
+7. ดำเนินการ Deployment ตาม Script และ CloudFormation Template
 
-### CI and GitHub Actions
+### 10.3 IAM OIDC
 
-`.github/workflows/ci.yml` runs on pushes, pull requests, or manual dispatch. It installs backend dependencies with `npm ci`, checks JavaScript syntax, and runs all backend tests. `.github/workflows/deploy.yml` is manual (`workflow_dispatch`) with `dev`, `staging`, and `production` choices. It installs dependencies, runs tests and deployment-configuration validation, blocks production deployments from branches other than `main`, configures AWS credentials, verifies the caller identity, and invokes `node scripts/deploy-aws.js`. Configure required reviewers on the GitHub `production` Environment.
+GitHub Actions ใช้ OpenID Connect (OIDC) เพื่อขอสิทธิ์เข้าถึง AWS ผ่าน IAM Role
 
-Create GitHub Environments named `dev`, `staging`, and/or `production`. Configure these environment variables as appropriate: `AWS_REGION`, `AWS_S3_REGION`, `AWS_EXPECTED_ACCOUNT_ID`, `CLOUDFORMATION_STACK_NAME`, `LAMBDA_FUNCTION_NAME`, `ARTIFACT_BUCKET_NAME`, `DOCUMENT_BUCKET_NAME`, `DOCUMENT_BUCKET_MODE`, `FRONTEND_ALLOWED_ORIGINS`, `AWS_DEPLOY_ROLE_ARN`, `VPC_SUBNET_IDS`, `VPC_SECURITY_GROUP_IDS` (optional pair), `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `DB_PORT`, `DB_NAME`, and `TU_API_URL`.
+แนวทางนี้ช่วยลดความจำเป็นในการจัดเก็บ AWS Access Key แบบระยะยาวไว้ใน GitHub Secrets
 
-Configure these environment secrets: `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `SESSION_SECRET`, `COGNITO_CLIENT_SECRET` (if applicable), and `TU_API_KEY` (if TU login is enabled). No AWS keys are stored in GitHub: the workflow assumes `AWS_DEPLOY_ROLE_ARN` through OIDC, and the role trusts only this repository and GitHub Environment. The role cannot change IAM or create stacks, so run the first deployment (and any change to template IAM/bucket/URL resources beyond its permissions) locally.
+การกำหนดสิทธิ์ของ Deployment Role ต้องจำกัดตาม Repository, Environment และทรัพยากรที่จำเป็นต่อการ Deploy
 
-### Tests and deployment verification
+---
 
-Run the backend unit and automated tests locally:
+## 11. Performance and Cost Analysis
+
+V6 เป็นช่วงที่เริ่มวิเคราะห์ประสิทธิภาพและต้นทุนของระบบ ก่อนนำผลมาประกอบการพัฒนา V7
+
+### 11.1 Performance
+
+การประเมิน Performance ต้องพิจารณาจากข้อมูลที่วัดได้จริง เช่น
+
+- จำนวน Requests
+- Average Response Time
+- Maximum Response Time
+- Error Rate
+- Resource Utilization
+
+ข้อมูลการทดสอบต้องแยกจากค่าที่ประมาณหรือค่าที่ได้จากการทดสอบในสภาพแวดล้อมจำลอง
+
+### 11.2 Cost Management
+
+ระบบใช้ AWS Budgets เพื่อช่วยติดตามค่าใช้จ่าย และใช้ข้อมูลการใช้งาน AWS ประกอบการวิเคราะห์ต้นทุน
+
+การประเมินค่าใช้จ่ายควรพิจารณา
+
+- Compute Cost
+- Database Cost
+- Storage Cost
+- Network Cost
+- Data Transfer Cost
+- ค่าใช้จ่ายจากทรัพยากรที่เปิดทำงานต่อเนื่อง
+
+
+---
+
+## 12. Architecture Decision Records (ADRs)
+
+V7 จัดทำ Architecture Decision Records เพื่อบันทึกเหตุผลและแนวทางการตัดสินใจด้านสถาปัตยกรรม
+
+| ADR | หัวข้อ | รายละเอียด |
+|---|---|---|
+| ADR-071 | Branch-head Review for Official Correspondence | แนวทางตรวจสอบ Branch Head สำหรับเอกสารราชการ |
+| ADR-072 | Share-link Token Instead of Guest Access | แนวทางใช้ Share Link Token แทน Guest Access |
+
+
+**หมายเหตุ:** ADR เป็นเอกสารบันทึกการตัดสินใจทางสถาปัตยกรรม สถานะ Proposed หรือ Approved ไม่ได้ยืนยันว่าฟีเจอร์นั้นถูกนำไปใช้งานจริงแล้ว ต้องตรวจสอบ Implementation และผลทดสอบประกอบด้วย
+
+---
+
+## 13. Testing and Verification
+
+การตรวจสอบระบบแบ่งออกเป็นหลายระดับ
+
+### 13.1 Backend Tests
+
+ติดตั้ง Dependencies:
 
 ```powershell
 npm --prefix backend ci
+```
+
+รัน Tests:
+
+```powershell
 npm --prefix backend test
 ```
 
-The deployment tests cover environment validation, session-token propagation, caller identity validation, CloudFormation parameter mapping and resource safeguards, template security/outputs, and health-check failure handling. They do not contact AWS.
+### 13.2 Security Tests
 
-The deployment script's health check requires both HTTP success and `{ "ok": true, "database": "connected" }`. After a successful deploy, verify the CloudFormation outputs (`LambdaArn`, `FunctionUrl`, and `DocumentBucketName`), test the health URL, then run authenticated smoke tests for login, document listing/authorization, upload/download, assignments, status changes, and audit history. Protected APIs should reject requests without a valid Cognito access token.
+หัวข้อที่ควรตรวจสอบ ได้แก่
 
-The optional `scripts/verify-services.js` smoke test requires `DEPLOY_ENVIRONMENT`, `AWS_REGION`, `AWS_EXPECTED_ACCOUNT_ID`, `V5_VERIFY_S3_BUCKET`, and `V5_VERIFY_FUNCTION_URL`. It checks the AWS caller account before writing a temporary object, refuses V2 targets, and removes the object in a `finally` cleanup path.
+- การตรวจสอบ Cognito JWT
+- การตรวจสอบสิทธิ์ RBAC
+- การป้องกันการเข้าถึงเอกสารโดยไม่มีสิทธิ์
+- การตรวจสอบ Share Link Token
+- การกำหนดอายุของ Pre-signed URL
+- การป้องกันการเข้าถึง S3 โดยตรง
+- การตรวจสอบข้อมูลลับใน Configuration
 
-The optional RDS tunnel helper requires explicit `-Region`, `-ExpectedAccountId`, `-RdsInstanceIdentifier`, and `-BastionInstanceId` parameters. It uses the AWS CLI credential provider chain and verifies the caller account before opening the SSM tunnel.
+### 13.3 Functional Tests
 
-To roll back application code, identify a previously uploaded package key in the retained/versioned artifact bucket and update the application stack's `LambdaPackageKey` to that key using a reviewed CloudFormation change. Database migrations and existing document files are not rolled back by this procedure. Buckets and logs have retention policies; deletion/replacement does not purge their data automatically.
+| รายการ | สิ่งที่ตรวจสอบ |
+|---|---|
+| Authentication | ผู้ใช้เข้าสู่ระบบได้ |
+| Authorization | ผู้ใช้เข้าถึงข้อมูลตามสิทธิ์ |
+| Document Registration | ลงทะเบียนเอกสารได้ |
+| File Upload | อัปโหลดไฟล์ได้ |
+| File Download | ดาวน์โหลดไฟล์ตามสิทธิ์ได้ |
+| Assignment | มอบหมายเอกสารได้ |
+| Workflow | ดำเนินการและส่งต่อเอกสารได้ |
+| Status Tracking | ตรวจสอบสถานะเอกสารได้ |
+| Audit History | ตรวจสอบประวัติการดำเนินงานได้ |
+| Share Link | จำกัดการเข้าถึงเอกสารตามขอบเขตของลิงก์ |
 
-### Creating a new environment
+### 13.4 Deployment Verification
 
-Choose a supported `DEPLOY_ENVIRONMENT`, distinct `CLOUDFORMATION_STACK_NAME` and `LAMBDA_FUNCTION_NAME`, globally unique artifact bucket, and environment-specific document bucket/configuration. Use `DOCUMENT_BUCKET_MODE=Create` only for a new empty bucket; the template blocks all public access, enables encryption/versioning, and retains it on stack deletion/replacement. Set the existing RDS MySQL connection details (port `3306`), Cognito, TU API, CORS, account guard, and secret values for that environment before running the deployment. Existing resources must be explicitly identified and reviewed; never point a new stack at an existing Lambda name and assume CloudFormation will adopt it.
+การตรวจสอบ Deployment ต้องอาศัยหลักฐานจาก AWS Environment จริง เช่น
+
+- CloudFormation Stack Status
+- Lambda Configuration
+- Lambda Function URL
+- Cognito Configuration
+- RDS Configuration
+- S3 Bucket Configuration
+- EventBridge Rules
+- Step Functions Execution
+- CloudWatch Logs
+- GitHub Actions Workflow Results
+
+การทดสอบผ่าน Unit Tests หรือการตรวจสอบ Source Code เพียงอย่างเดียวไม่ถือเป็นหลักฐานยืนยันว่า AWS Deployment ทำงานสำเร็จแล้ว
+
+---
+
+## 14. Recovery and Rollback
+
+การกู้คืนระบบต้องพิจารณาแยกตามองค์ประกอบ
+
+### 14.1 Application Rollback
+
+สามารถนำ Application Package เวอร์ชันก่อนหน้ากลับมาใช้งานได้ หากมี Deployment Artifact และ Configuration ที่ถูกต้อง
+
+### 14.2 Database Recovery
+
+การย้อนกลับ Application ไม่ได้ย้อนกลับ Database Schema หรือข้อมูลที่เปลี่ยนแปลงไปโดยอัตโนมัติ
+
+การกู้คืนฐานข้อมูลต้องอาศัย Backup และขั้นตอน Recovery ที่เหมาะสม
+
+### 14.3 File Recovery
+
+ไฟล์เอกสารใน S3 ต้องพิจารณาตามการตั้งค่า Versioning และ Retention ของ Bucket ที่ใช้งาน
+
+การ Rollback Application ไม่ได้ย้อนกลับไฟล์เอกสารโดยอัตโนมัติ
+
+---
+
+## 15. Security and Operational Limitations
+
+ข้อจำกัดที่ต้องพิจารณาในการใช้งานและดูแลระบบ ได้แก่
+
+1. Lambda Function URL ใช้ Auth Type `NONE` ดังนั้น Backend ต้องตรวจสอบ JWT และสิทธิ์ภายในทุก API ที่ต้องมีการป้องกัน
+2. RDS Network Exposure และ Security Group ต้องได้รับการตรวจสอบอย่างเหมาะสม
+3. การจัดเก็บ Database Credentials ใน Lambda Environment Variables เป็นข้อจำกัดที่ควรปรับปรุง
+4. Secrets Manager Backend Support ยังไม่ถือว่าเชื่อมต่อกับ AWS Runtime แล้ว หากไม่มีหลักฐานยืนยัน
+5. Cognito Configuration และ Trigger ต้องตรวจสอบกับ AWS Environment จริง
+6. Pre-signed URL เป็นลิงก์ที่ใช้ได้ภายในระยะเวลาที่กำหนด ผู้ที่ได้รับลิงก์อาจใช้งานได้จนกว่าจะหมดอายุ
+7. Share Link Token ต้องตรวจสอบขอบเขตการเข้าถึงและการยกเลิกสิทธิ์ตาม Implementation จริง
+
+---
+
+## 16. Technology Stack
+
+| Category | Technology |
+|---|---|
+| Frontend | AWS Amplify |
+| Authentication | Amazon Cognito |
+| Backend | Node.js / AWS Lambda |
+| API | AWS Lambda Function URL |
+| Database | Amazon RDS for MySQL 8.4 |
+| File Storage | Amazon S3 |
+| Secure File Access | S3 Pre-signed URL |
+| Logging | Amazon CloudWatch |
+| Infrastructure as Code | AWS CloudFormation |
+| Automation | Amazon EventBridge, AWS Step Functions |
+| CI/CD | GitHub Actions |
+| AWS Authentication for CI/CD | IAM OIDC |
+| Cost Management | AWS Budgets |
+| Version Control | Git / GitHub |
+
+---
+
+## 17. Project Information
+
+**Project:** Electronic Mailbox & Document Flow System (DocuFlow)
+
+**Group:** G6
+
+**Course:** CS361
+
+**Current Development Version:** V7
+
+**Member:**
+นางสาวพาขวัญ จุลโยธิน	   6709650532
+นางสาวพัทธนันท์ บรรทัด	   6709650516	
+นางสาวมณีรัตน์ อุ่นตาล     6709650599	
+นางสาวอชิรญา ขำปลอดภัย  6709650714	
